@@ -12,6 +12,9 @@ type Role = "plaintext" | "ciphertext";
 const opposite = (r: Role): Role => (r === "plaintext" ? "ciphertext" : "plaintext");
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const KEY_MASK = "••••••••••••••••••••••••••••••••";
+/** Last key typed / picked in the AES tool, kept in the app's local storage so it
+ *  is remembered between openings (the key library itself stays in the Keychain). */
+const AES_KEY_STORAGE = "toolboxAesKey";
 
 export function ToolboxDialog({ onClose }: { onClose: () => void }) {
   const drag = useDrag();
@@ -104,7 +107,24 @@ function AesTool({
   keysError: string | null;
   onGoKeys: () => void;
 }) {
-  const [keyText, setKeyText] = useState("");
+  const [keyText, setKeyText] = useState(() => {
+    try {
+      return localStorage.getItem(AES_KEY_STORAGE) ?? "";
+    } catch {
+      return "";
+    }
+  });
+  // Remembers the key in the app's local storage so it does not have to be typed
+  // again next time; clearing the field removes it.
+  const rememberKey = (value: string) => {
+    setKeyText(value);
+    try {
+      if (value.trim() === "") localStorage.removeItem(AES_KEY_STORAGE);
+      else localStorage.setItem(AES_KEY_STORAGE, value);
+    } catch {
+      /* storage unavailable: the key still works for this session */
+    }
+  };
   const [left, setLeft] = useState("");
   const [right, setRight] = useState("");
   // "plaintext": left holds 明文 and right holds 密文; "ciphertext": the other way round.
@@ -237,7 +257,7 @@ function AesTool({
     setMessage(null);
     try {
       const saved = await api.getKey(id);
-      setKeyText(saved.key);
+      rememberKey(saved.key);
     } catch (e) {
       setError(errorText(e));
     }
@@ -256,7 +276,7 @@ function AesTool({
           <input
             value={keyText}
             onChange={(e) => {
-              setKeyText(e.target.value);
+              rememberKey(e.target.value);
               setMessage(null);
             }}
             placeholder="粘贴 64 位 hex 或 base64 密钥，或从密钥库选择"
@@ -369,7 +389,7 @@ function AesTool({
         </p>
       )}
       <p className="hint-text">
-        与 r2-body-crypto 的 main.go 格式一致：AES-256-GCM，12 字节随机 nonce 拼在密文前，输出 ENC(base64(nonce ‖ 密文 ‖ 认证标签))，不使用 AAD。加解密全部在本机用 Web Crypto 完成。
+        与 r2-body-crypto 的 main.go 格式一致：AES-256-GCM，12 字节随机 nonce 拼在密文前，输出 ENC(base64(nonce ‖ 密文 ‖ 认证标签))，不使用 AAD。加解密全部在本机用 Web Crypto 完成。这里填过的密钥会记在本机，下次打开工具箱自动填上（清空密钥即删除记录）。
       </p>
     </div>
   );

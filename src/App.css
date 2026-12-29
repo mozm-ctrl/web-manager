@@ -531,6 +531,9 @@ button.icon.tab-close {
 .sidebar-footer {
   padding: 8px;
   border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 button.check-update {
@@ -762,7 +765,6 @@ button.toolbox-button {
   border: none;
   background: transparent;
   color: var(--muted);
-  margin-bottom: 2px;
 }
 
 button.toolbox-button:hover {
