@@ -74,9 +74,6 @@ function ToolboxPanel({ onClose }: { onClose: () => void }) {
     <>
       <div className="toolbox-header">
         <h3>工具箱</h3>
-        <button type="button" className="icon" title="关闭" aria-label="关闭工具箱" onClick={onClose}>
-          <Icon name="close" />
-        </button>
       </div>
       <div className="toolbox-tabs" role="tablist" aria-label="工具箱工具">
         <button
