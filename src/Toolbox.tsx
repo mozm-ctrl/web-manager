@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { addKey, deleteKey, getKey, listKeys, readSecret, renameKey, sealSecret, type SavedKey } from "./keyStore";
 import { bytesToHex, decrypt, encrypt, parseKey } from "./crypto";
 import { Icon } from "./Icon";
 import { describeJsonError } from "./json";
-import { useDrag } from "./useDrag";
 
 type ToolTab = "aes" | "json" | "keys";
 /** What a text box holds: plaintext, or an ENC(...) ciphertext. */
@@ -13,81 +12,12 @@ type Role = "plaintext" | "ciphertext";
 
 const opposite = (r: Role): Role => (r === "plaintext" ? "ciphertext" : "plaintext");
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+const KEY_MASK = "••••••••••••••••••••••••••••••••";
 /** Last key typed / picked in the ENC tool, kept in the app's local storage (encrypted)
  *  so it is remembered between openings. */
 const AES_KEY_STORAGE = "toolboxAesKey";
-const MIN_WIDTH = 460;
-const MIN_HEIGHT = 340;
 
-export function ToolboxDialog({ onClose, onPopOut }: { onClose: () => void; onPopOut: () => void }) {
-  const drag = useDrag();
-  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
-  const dialogRef = useRef<HTMLDivElement>(null);
-
-  // Drag the bottom-right corner to resize the dialog.
-  const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const el = dialogRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const maxW = Math.max(MIN_WIDTH, window.innerWidth - 16);
-    const maxH = Math.max(MIN_HEIGHT, window.innerHeight - 16);
-    const move = (ev: PointerEvent) => {
-      setSize({
-        w: Math.min(maxW, Math.max(MIN_WIDTH, rect.width + ev.clientX - startX)),
-        h: Math.min(maxH, Math.max(MIN_HEIGHT, rect.height + ev.clientY - startY)),
-      });
-    };
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-  };
-
-  // Only a press that starts on the backdrop closes the dialog: releasing a resize
-  // drag outside the dialog also produces a click on the backdrop.
-  const downOnBackdrop = useRef(false);
-
-  return (
-    <div
-      className="backdrop"
-      onPointerDown={(e) => {
-        downOnBackdrop.current = e.target === e.currentTarget;
-      }}
-      onClick={(e) => {
-        if (downOnBackdrop.current && e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        ref={dialogRef}
-        className="dialog toolbox"
-        role="dialog"
-        aria-label="工具箱"
-        style={{ ...drag.style, ...(size ? { width: size.w, height: size.h } : {}) }}
-        onPointerDown={drag.onPointerDown}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <ToolboxPanel onClose={onClose} onPopOut={onPopOut} />
-        <div
-          className="toolbox-resize-handle"
-          title="拖动调整大小"
-          aria-hidden="true"
-          onPointerDown={startResize}
-        />
-      </div>
-    </div>
-  );
-}
-
-/** The toolbox in a window of its own (opened with 弹出窗口): fills the window and
+/** The toolbox in a window of its own (opened from 工具箱): fills the window and
  *  grows with it, so it can be resized and moved anywhere on the desktop. */
 export function ToolboxWindow() {
   const close = useCallback(() => {
@@ -112,7 +42,7 @@ export function ToolboxWindow() {
   );
 }
 
-function ToolboxPanel({ onClose, onPopOut }: { onClose: () => void; onPopOut?: () => void }) {
+function ToolboxPanel({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<ToolTab>("aes");
   const [keys, setKeys] = useState<SavedKey[] | null>(null);
   const [keysError, setKeysError] = useState<string | null>(null);
@@ -143,23 +73,10 @@ function ToolboxPanel({ onClose, onPopOut }: { onClose: () => void; onPopOut?: (
   return (
     <>
       <div className="toolbox-header">
-        <h3 className="drag-strip">工具箱</h3>
-        <div className="toolbox-header-actions">
-          {onPopOut && (
-            <button
-              type="button"
-              className="toolbox-popout"
-              title="弹出为独立窗口：可以拖到 app 外面，也能随意拉大拉小"
-              onClick={onPopOut}
-            >
-              <Icon name="popout" />
-              弹出窗口
-            </button>
-          )}
-          <button type="button" className="icon" title="关闭" aria-label="关闭工具箱" onClick={onClose}>
-            <Icon name="close" />
-          </button>
-        </div>
+        <h3>工具箱</h3>
+        <button type="button" className="icon" title="关闭" aria-label="关闭工具箱" onClick={onClose}>
+          <Icon name="close" />
+        </button>
       </div>
       <div className="toolbox-tabs" role="tablist" aria-label="工具箱工具">
         <button
@@ -211,6 +128,8 @@ function AesTool({
   onRefresh: () => Promise<void>;
 }) {
   const [keyText, setKeyText] = useState("");
+  // The key field is masked (black circles) until the eye button is clicked.
+  const [showKey, setShowKey] = useState(false);
   // Inline "save to key library" form opened by the 保存 button.
   const [saveOpen, setSaveOpen] = useState(false);
   const [saveName, setSaveName] = useState("");
@@ -434,7 +353,7 @@ function AesTool({
         密钥（32 字节：64 位 hex 或 base64）
         <div className="field-row toolbox-key-row">
           <input
-            type="text"
+            type={showKey ? "text" : "password"}
             value={keyText}
             onChange={(e) => {
               rememberKey(e.target.value);
@@ -445,6 +364,16 @@ function AesTool({
             spellCheck={false}
             autoComplete="off"
           />
+          <button
+            type="button"
+            className="icon toolbox-eye"
+            title={showKey ? "隐藏密钥" : "显示密钥"}
+            aria-label={showKey ? "隐藏密钥" : "显示密钥"}
+            aria-pressed={showKey}
+            onClick={() => setShowKey((v) => !v)}
+          >
+            <Icon name={showKey ? "eyeOff" : "eye"} />
+          </button>
           <button type="button" className="toolbox-save-key" title="保存到密钥库" onClick={openSave}>
             保存
           </button>
@@ -695,6 +624,8 @@ function KeyLibrary({
   const [keyInput, setKeyInput] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  // Rows the user explicitly asked to reveal; everything else stays masked.
+  const [revealed, setRevealed] = useState<Record<string, boolean>>({});
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -728,6 +659,11 @@ function KeyLibrary({
     }
   };
 
+  const toggleReveal = (id: string) => {
+    setMessage(null);
+    setRevealed((r) => ({ ...r, [id]: !r[id] }));
+  };
+
   const copyKey = async (text: string) => {
     try {
       await writeText(text);
@@ -757,6 +693,7 @@ function KeyLibrary({
     try {
       await deleteKey(id);
       setConfirmDelete(null);
+      setRevealed(({ [id]: _, ...rest }) => rest);
       await onRefresh();
       setMessage("已删除");
     } catch (e) {
@@ -818,76 +755,87 @@ function KeyLibrary({
       {keys === null && !keysError && <p className="hint-text">正在读取密钥库…</p>}
       {keys !== null && keys.length === 0 && <p className="hint-text">密钥库还是空的，在上方输入名称和密钥即可保存。</p>}
       <ul className="key-list">
-        {(keys ?? []).map((k) => (
-          <li key={k.id} className="key-row">
-            {renaming === k.id ? (
-              <form
-                className="key-rename"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void saveRename(k.id);
-                }}
-              >
-                <input
-                  autoFocus
-                  value={renameValue}
-                  onChange={(e) => setRenameValue(e.target.value)}
-                  aria-label="新名称"
-                  spellCheck={false}
-                  autoComplete="off"
-                />
-                <button type="submit">保存</button>
-                <button type="button" onClick={() => setRenaming(null)}>
-                  取消
-                </button>
-              </form>
-            ) : (
-              <>
-                <div className="key-main">
-                  <span className="key-name">{k.name}</span>
-                  <span className="key-value">{k.key}</span>
-                </div>
-                <div className="key-actions">
-                  <button type="button" title="复制密钥" onClick={() => void copyKey(k.key)}>
-                    复制
+        {(keys ?? []).map((k) => {
+          const plain = !!revealed[k.id];
+          return (
+            <li key={k.id} className="key-row">
+              {renaming === k.id ? (
+                <form
+                  className="key-rename"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void saveRename(k.id);
+                  }}
+                >
+                  <input
+                    autoFocus
+                    value={renameValue}
+                    onChange={(e) => setRenameValue(e.target.value)}
+                    aria-label="新名称"
+                    spellCheck={false}
+                    autoComplete="off"
+                  />
+                  <button type="submit">保存</button>
+                  <button type="button" onClick={() => setRenaming(null)}>
+                    取消
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRenaming(k.id);
-                      setRenameValue(k.name);
-                      setConfirmDelete(null);
-                      setMessage(null);
-                    }}
-                  >
-                    重命名
-                  </button>
-                  {confirmDelete === k.id ? (
-                    <>
-                      <button type="button" className="danger" onClick={() => void remove(k.id)}>
-                        确认删除
-                      </button>
-                      <button type="button" onClick={() => setConfirmDelete(null)}>
-                        取消
-                      </button>
-                    </>
-                  ) : (
+                </form>
+              ) : (
+                <>
+                  <div className="key-main">
+                    <span className="key-name">{k.name}</span>
+                    <span className={`key-value ${plain ? "revealed" : ""}`}>{plain ? k.key : KEY_MASK}</span>
+                  </div>
+                  <div className="key-actions">
+                    <button type="button" onClick={() => toggleReveal(k.id)}>
+                      {plain ? "隐藏" : "显示明文"}
+                    </button>
                     <button
                       type="button"
-                      className="danger"
+                      disabled={!plain}
+                      title={plain ? "复制密钥" : "先点「显示明文」"}
+                      onClick={() => void copyKey(k.key)}
+                    >
+                      复制
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => {
-                        setConfirmDelete(k.id);
-                        setRenaming(null);
+                        setRenaming(k.id);
+                        setRenameValue(k.name);
+                        setConfirmDelete(null);
+                        setMessage(null);
                       }}
                     >
-                      删除
+                      重命名
                     </button>
-                  )}
-                </div>
-              </>
-            )}
-          </li>
-        ))}
+                    {confirmDelete === k.id ? (
+                      <>
+                        <button type="button" className="danger" onClick={() => void remove(k.id)}>
+                          确认删除
+                        </button>
+                        <button type="button" onClick={() => setConfirmDelete(null)}>
+                          取消
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="danger"
+                        onClick={() => {
+                          setConfirmDelete(k.id);
+                          setRenaming(null);
+                        }}
+                      >
+                        删除
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

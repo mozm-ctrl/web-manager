@@ -16,7 +16,6 @@ import {
   type TabsInfo,
 } from "./api";
 import { Icon } from "./Icon";
-import { ToolboxDialog } from "./Toolbox";
 import { useDrag } from "./useDrag";
 import "./App.css";
 
@@ -28,8 +27,6 @@ type DialogState =
   | { kind: "confirm"; message: string; onConfirm: () => Promise<void> }
   /** The download list, opened from the toolbar's download button. */
   | { kind: "downloads" }
-  /** AES / JSON tools and the key library, opened from 工具箱. */
-  | { kind: "toolbox" }
   /** `update` is null when there is no newer version, or the check failed (`error`). */
   | { kind: "update"; update: Update | null; error?: string };
 
@@ -427,7 +424,9 @@ function App() {
           <button
             className="toolbox-button"
             title="工具箱：ENC 加解密、JSON 格式化、密钥库"
-            onClick={() => setDialog({ kind: "toolbox" })}
+            onClick={() => {
+              api.openToolboxWindow().catch((e) => setError(String(e)));
+            }}
           >
             <Icon name="toolbox" />
             <span>工具箱</span>
@@ -625,16 +624,6 @@ function App() {
             sites={sites}
             onClose={() => setDialog(null)}
             onClear={() => setDownloads([])}
-          />
-        ) : dialog?.kind === "toolbox" ? (
-          <ToolboxDialog
-            onClose={() => setDialog(null)}
-            onPopOut={() => {
-              api
-                .openToolboxWindow()
-                .then(() => setDialog(null))
-                .catch((e) => setError(String(e)));
-            }}
           />
         ) : dialog?.kind === "update" ? (
           <UpdateDialog
@@ -1125,7 +1114,7 @@ function Dialog({
   onDone,
   run,
 }: {
-  state: Exclude<DialogState, { kind: "credential" | "update" | "downloads" | "toolbox" }>;
+  state: Exclude<DialogState, { kind: "credential" | "update" | "downloads" }>;
   onClose: () => void;
   onDone: () => Promise<void>;
   run: (fn: () => Promise<unknown>) => Promise<void>;
