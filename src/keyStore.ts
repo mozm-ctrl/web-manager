@@ -1,3 +1,5 @@
+import { parseKey } from "./crypto";
+
 /**
  * The toolbox's key library, kept in the app's own local storage (localStorage,
  * key "toolboxKeys") instead of the macOS Keychain, so reading or saving keys never
@@ -16,7 +18,7 @@ export interface KeySummary {
 }
 
 export interface SavedKey extends KeySummary {
-  /** The 32-byte key as 64 lowercase hex characters. */
+  /** The 32-byte key, kept in the format the user entered (hex or base64). */
   key: string;
 }
 
@@ -133,8 +135,10 @@ export async function listKeys(): Promise<SavedKey[]> {
 }
 
 export async function addKey(name: string, key: string): Promise<KeySummary> {
-  const value = key.trim().toLowerCase();
-  if (!/^[0-9a-f]{64}$/.test(value)) throw new Error("密钥必须是 32 字节的 64 位 hex");
+  // Validate (hex or base64, 32 bytes) but keep the text as typed, so the library
+  // shows the key the same way it was pasted.
+  parseKey(key);
+  const value = key.trim();
   const saved: SavedKey = {
     id: crypto.randomUUID(),
     name: name.trim() || "未命名密钥",

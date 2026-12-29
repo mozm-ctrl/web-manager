@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { addKey, deleteKey, getKey, listKeys, readSecret, renameKey, sealSecret, type SavedKey } from "./keyStore";
-import { bytesToHex, decrypt, encrypt, parseKey } from "./crypto";
+import { decrypt, encrypt, parseKey } from "./crypto";
 import { Icon } from "./Icon";
 import { describeJsonError } from "./json";
 
@@ -333,7 +333,7 @@ function AesTool({
     }
     setSaving(true);
     try {
-      await addKey(saveName, bytesToHex(parsed.key));
+      await addKey(saveName, keyText.trim());
       setSaveOpen(false);
       setSaveName("");
       setMessage("已保存到密钥库，可在「密钥库」页签查看");
@@ -638,16 +638,15 @@ function KeyLibrary({
       setFormError("请输入密钥（64 位 hex 或 32 字节的 base64）");
       return;
     }
-    let hex: string;
     try {
-      hex = bytesToHex(parseKey(keyInput));
+      parseKey(keyInput);
     } catch (e) {
       setFormError(errorText(e));
       return;
     }
     setBusy(true);
     try {
-      await addKey(name, hex);
+      await addKey(name, keyInput.trim());
       setName("");
       setKeyInput("");
       await onRefresh();
