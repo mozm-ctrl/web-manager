@@ -1,5 +1,4 @@
 mod credentials;
-mod keys;
 mod store;
 
 use std::collections::{HashMap, VecDeque};
@@ -47,8 +46,6 @@ struct AppState {
     /// Every saved login, once the Keychain vault was unlocked this session (at most
     /// one password prompt per launch). Memory only; never written anywhere else.
     vault: Mutex<Option<credentials::Vault>>,
-    /// Serializes reads and writes of the toolbox key library (its own Keychain item).
-    keys_lock: Mutex<()>,
     /// Downloads started but not yet finished, by URL (see `handle_download`).
     downloads: Mutex<DownloadQueue>,
 }
@@ -1527,42 +1524,6 @@ fn set_credential(
     remember_login(&state, id, (!credential.is_empty()).then_some(&credential))
 }
 
-/// Toolbox key library. Each call touches only its own Keychain item
-/// (`com.mozm.webmanager.toolbox` / `keys`); the account-password vault is never read
-/// or unlocked here.
-#[tauri::command]
-fn list_keys(state: State<'_, AppState>) -> Result<Vec<keys::KeySummary>, String> {
-    let _guard = state.keys_lock.lock().unwrap();
-    keys::list()
-}
-
-#[tauri::command]
-fn add_key(state: State<'_, AppState>, name: String, key: String) -> Result<keys::KeySummary, String> {
-    let _guard = state.keys_lock.lock().unwrap();
-    keys::add(&name, &key)
-}
-
-#[tauri::command]
-fn rename_key(state: State<'_, AppState>, id: String, name: String) -> Result<(), String> {
-    let id = parse_id(&id)?;
-    let _guard = state.keys_lock.lock().unwrap();
-    keys::rename(id, &name)
-}
-
-#[tauri::command]
-fn delete_key(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    let id = parse_id(&id)?;
-    let _guard = state.keys_lock.lock().unwrap();
-    keys::delete(id)
-}
-
-#[tauri::command]
-fn get_key(state: State<'_, AppState>, id: String) -> Result<keys::SavedKey, String> {
-    let id = parse_id(&id)?;
-    let _guard = state.keys_lock.lock().unwrap();
-    keys::get(id)
-}
-
 fn peek_label(account_id: &Uuid) -> String {
     format!("peek-{}", account_id.simple())
 }
@@ -1627,7 +1588,6 @@ pub fn run() {
                 bounds: Mutex::new(Bounds::default()),
                 overlay: Mutex::new(false),
                 vault: Mutex::new(None),
-                keys_lock: Mutex::new(()),
                 downloads: Mutex::new(HashMap::new()),
             });
 
@@ -1688,11 +1648,6 @@ pub fn run() {
             open_download,
             reveal_download,
             open_credential_peek,
-            list_keys,
-            add_key,
-            rename_key,
-            delete_key,
-            get_key,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

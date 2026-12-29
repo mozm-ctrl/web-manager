@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { api, type KeySummary } from "./api";
+import { addKey, deleteKey, getKey, listKeys, renameKey, type KeySummary } from "./keyStore";
 import { bytesToHex, decrypt, encrypt, parseKey } from "./crypto";
 import { Icon } from "./Icon";
 import { describeJsonError } from "./json";
@@ -25,15 +25,15 @@ export function ToolboxDialog({ onClose }: { onClose: () => void }) {
 
   const refreshKeys = useCallback(async () => {
     try {
-      setKeys(await api.listKeys());
+      setKeys(await listKeys());
       setKeysError(null);
     } catch (e) {
       setKeysError(errorText(e));
     }
   }, []);
 
-  // The list holds only names. Reading it touches the key library's own Keychain
-  // item and never unlocks the account-password vault.
+  // The list holds only names. It comes from the app's local storage, so opening
+  // the toolbox never touches the Keychain or the account-password vault.
   useEffect(() => {
     refreshKeys();
   }, [refreshKeys]);
@@ -265,8 +265,10 @@ function AesTool({
     if (!id) return;
     setMessage(null);
     try {
-      const saved = await api.getKey(id);
+      const saved = await getKey(id);
       rememberKey(saved.key);
+      setError(null);
+      setMessage(`已载入密钥「${saved.name}」`);
     } catch (e) {
       setError(errorText(e));
     }
@@ -291,7 +293,7 @@ function AesTool({
     }
     setSaving(true);
     try {
-      await api.addKey(saveName, bytesToHex(parsed.key));
+      await addKey(saveName, bytesToHex(parsed.key));
       setSaveOpen(false);
       setSaveName("");
       setMessage("已保存到密钥库，可在「密钥库」页签查看（默认遮蔽显示）");
@@ -616,7 +618,7 @@ function KeyLibrary({
     }
     setBusy(true);
     try {
-      await api.addKey(name, hex);
+      await addKey(name, hex);
       setName("");
       setKeyInput("");
       await onRefresh();
@@ -635,7 +637,7 @@ function KeyLibrary({
       return;
     }
     try {
-      const saved = await api.getKey(id);
+      const saved = await getKey(id);
       setRevealed((r) => ({ ...r, [id]: saved.key }));
     } catch (e) {
       setMessage(errorText(e));
@@ -660,7 +662,7 @@ function KeyLibrary({
       return;
     }
     try {
-      await api.renameKey(id, value);
+      await renameKey(id, value);
       setRenaming(null);
       await onRefresh();
       setMessage("已重命名");
@@ -671,7 +673,7 @@ function KeyLibrary({
 
   const remove = async (id: string) => {
     try {
-      await api.deleteKey(id);
+      await deleteKey(id);
       setConfirmDelete(null);
       setRevealed(({ [id]: _, ...rest }) => rest);
       await onRefresh();
@@ -718,8 +720,8 @@ function KeyLibrary({
       </form>
 
       <p className="hint-text">
-        密钥单独保存在系统钥匙串条目（服务 com.mozm.webmanager.toolbox，账户 keys）里，与账号密码的 vault 分开，不会写入
-        sites.json，读取或保存这里也不会解锁账号密码；第一次读取时系统可能询问一次电脑密码。列表默认遮蔽显示，点「显示明文」才可查看和复制。
+        密钥保存在 app 自己的本地存储里（不再存系统钥匙串，所以不会弹密码框），与账号密码的 vault 分开，不会写入
+        sites.json。列表默认遮蔽显示，点「显示明文」才可查看和复制。
       </p>
       {formError && (
         <p className="toolbox-error" role="alert">

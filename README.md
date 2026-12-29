@@ -51,7 +51,7 @@
 9. **工具箱**：侧栏底部「检查更新」上方的「工具箱」里有两个小工具：
    - **AES 加解密**：与 `r2-body-crypto` 的 `main.go` 完全兼容（AES-256-GCM，12 字节随机 nonce 拼在密文前，输出 `ENC(base64(nonce ‖ 密文 ‖ 认证标签))`，不使用 AAD）。密钥支持 64 位 hex 或 base64（Std / RawStd / URL / RawURL），在任意一边输入，结果出现在另一边；点「加密 / 解密」或 ⇄ 可互换方向，结果可一键复制。密钥框默认显示为黑圈，点小眼睛查看；「保存」可把当前密钥存进密钥库；填过的密钥会记在本机 app 本地存储里，下次自动填上。加解密在界面里用 Web Crypto 完成，不经过网络。
    - **JSON 格式化**：粘贴 JSON 后可一键「格式化」（2 空格缩进）或「压缩」（单行），非法 JSON 会给出错误提示，结果可复制。
-   - **密钥库**：保存常用的 32 字节密钥，可新增、重命名、删除、复制，也可以在 AES 工具里直接选一条已存的 key。密钥单独保存在系统钥匙串的独立条目里（服务 `com.mozm.webmanager.toolbox`，账户 `keys`），与账号密码的 `vault` 分开，不写入 `sites.json`，读取或保存密钥也不会解锁账号密码。列表里默认遮蔽显示，点「显示明文」才可查看和复制。
+   - **密钥库**：保存常用的 32 字节密钥，可新增、重命名、删除、复制，也可以在 AES 工具里直接选一条已存的 key。密钥保存在 app 自己的本地存储里（localStorage，键名 `toolboxKeys`），不存系统钥匙串（所以不会弹密码框），与账号密码的 `vault` 分开，不写入 `sites.json`。列表里默认遮蔽显示，点「显示明文」才可查看和复制。
 
 ![](docs/5-tabs.png)
 
@@ -82,8 +82,8 @@
 | 网站和账号列表（不含密码） | `~/Library/Application Support/com.mozm.webmanager/sites.json` |
 | 每个账号的 Cookie 和网页缓存 | `~/Library/WebKit/com.mozm.webmanager/` |
 | 保存的账号密码 | 钥匙串（服务 `com.mozm.webmanager`，账户 `vault`） |
-| 工具箱密钥库 | 钥匙串（服务 `com.mozm.webmanager.toolbox`，账户 `keys`；与账号密码分开） |
-| 工具箱记住的当前 AES 密钥 | 应用本地存储 `~/Library/WebKit/com.mozm.webmanager/WebsiteData/Default/…/LocalStorage/localstorage.sqlite3`（键名 `toolboxAesKey`，明文） |
+| 工具箱密钥库 | 应用本地存储 `~/Library/WebKit/com.mozm.webmanager/WebsiteData/Default/…/LocalStorage/localstorage.sqlite3`（键名 `toolboxKeys`，明文，不存钥匙串） |
+| 工具箱记住的当前 AES 密钥 | 应用本地存储（同上文件，键名 `toolboxAesKey`，明文） |
 | 网页里下载的文件 | `~/Downloads`（「下载」文件夹） |
 
 直接删除 app 不会删除这些数据。想彻底清理，先在 app 里把网站逐个删除（✕，会连同账号的登录数据和密码一起删除），再把 app 删掉即可。
@@ -143,7 +143,7 @@ pnpm tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --no-bundle
 | `src-tauri/src/lib.rs` | 后端：账号 WebView、标签页、账号隔离、删除清理 |
 | `src-tauri/src/store.rs` | 网站和账号列表的读写（`sites.json`） |
 | `src-tauri/src/credentials.rs` | 账号密码读写系统钥匙串 |
-| `src-tauri/src/keys.rs` | 工具箱密钥库读写系统钥匙串（独立条目，与账号密码分开） |
+| `src/keyStore.ts` | 工具箱密钥库（存在 app 本地存储里，不经过钥匙串） |
 | `src/App.tsx`、`src/App.css` | 界面 |
 | `src/Toolbox.tsx` | 工具箱界面（AES 加解密、JSON 格式化、密钥库） |
 | `src/crypto.ts` | AES-256-GCM 加解密（与 `r2-body-crypto` 的 `main.go` 兼容） |
