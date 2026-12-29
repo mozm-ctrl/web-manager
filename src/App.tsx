@@ -16,6 +16,8 @@ import {
   type TabsInfo,
 } from "./api";
 import { Icon } from "./Icon";
+import { ToolboxDialog } from "./Toolbox";
+import { useDrag } from "./useDrag";
 import "./App.css";
 
 type DialogState =
@@ -26,6 +28,8 @@ type DialogState =
   | { kind: "confirm"; message: string; onConfirm: () => Promise<void> }
   /** The download list, opened from the toolbar's download button. */
   | { kind: "downloads" }
+  /** AES / JSON tools and the key library, opened from 工具箱. */
+  | { kind: "toolbox" }
   /** `update` is null when there is no newer version, or the check failed (`error`). */
   | { kind: "update"; update: Update | null; error?: string };
 
@@ -42,41 +46,6 @@ const MAX_DOWNLOADS = 50;
 // How long 「已下载 …」 replaces the window title.
 const DOWNLOAD_NOTICE_MS = 3000;
 
-
-/// Lets a dialog be moved like the 👁 window: press anywhere on its top strip (the
-/// title row, edge to edge) and drag. The cursor stays the normal arrow. Returns props
-/// for the dialog element.
-function useDrag() {
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const onPointerDown = (e: React.PointerEvent<HTMLElement>) => {
-    if (e.button !== 0) return;
-    const dialog = e.currentTarget;
-    const target = e.target as HTMLElement;
-    if (target.closest("input, textarea, select, button, a")) return;
-    // The strip ends just below the title.
-    const title = dialog.querySelector("h3");
-    const stripBottom = title ? title.getBoundingClientRect().bottom + 6 : dialog.getBoundingClientRect().top + 44;
-    if (e.clientY > stripBottom) return;
-    e.preventDefault();
-    const start = { x: e.clientX - offset.x, y: e.clientY - offset.y };
-    dialog.setPointerCapture(e.pointerId);
-    const move = (ev: PointerEvent) => {
-      // Keep at least part of the strip inside the window.
-      const x = Math.max(-window.innerWidth / 2 + 60, Math.min(window.innerWidth / 2 - 60, ev.clientX - start.x));
-      const y = Math.max(-window.innerHeight / 2 + 20, Math.min(window.innerHeight / 2 - 20, ev.clientY - start.y));
-      setOffset({ x, y });
-    };
-    const up = () => {
-      dialog.removeEventListener("pointermove", move);
-      dialog.removeEventListener("pointerup", up);
-      dialog.removeEventListener("pointercancel", up);
-    };
-    dialog.addEventListener("pointermove", move);
-    dialog.addEventListener("pointerup", up);
-    dialog.addEventListener("pointercancel", up);
-  };
-  return { style: { transform: `translate(${offset.x}px, ${offset.y}px)` }, onPointerDown };
-}
 
 function App() {
   const [sites, setSites] = useState<Site[]>([]);
@@ -456,6 +425,14 @@ function App() {
         )}
         <div className="sidebar-footer">
           <button
+            className="toolbox-button"
+            title="工具箱：AES 加解密、JSON 格式化、密钥库"
+            onClick={() => setDialog({ kind: "toolbox" })}
+          >
+            <Icon name="toolbox" />
+            <span>工具箱</span>
+          </button>
+          <button
             className="check-update"
             title={updateAvailable ? "有新版本，点击查看" : "检查是否有新版本"}
             onClick={checkForUpdate}
@@ -648,6 +625,8 @@ function App() {
             onClose={() => setDialog(null)}
             onClear={() => setDownloads([])}
           />
+        ) : dialog?.kind === "toolbox" ? (
+          <ToolboxDialog onClose={() => setDialog(null)} />
         ) : dialog?.kind === "update" ? (
           <UpdateDialog
             update={dialog.update}
@@ -1137,7 +1116,7 @@ function Dialog({
   onDone,
   run,
 }: {
-  state: Exclude<DialogState, { kind: "credential" | "update" | "downloads" }>;
+  state: Exclude<DialogState, { kind: "credential" | "update" | "downloads" | "toolbox" }>;
   onClose: () => void;
   onDone: () => Promise<void>;
   run: (fn: () => Promise<unknown>) => Promise<void>;

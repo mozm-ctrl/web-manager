@@ -751,3 +751,314 @@ button.download-name:hover {
   user-select: none;
   -webkit-user-select: none;
 }
+
+/* 工具箱 button in the sidebar footer, above 检查更新. */
+button.toolbox-button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+
+button.toolbox-button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+/* The toolbox dialog: AES tool, JSON tool and key library. */
+.dialog.toolbox {
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  gap: 10px;
+}
+
+.toolbox-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.toolbox-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+}
+
+.toolbox-tabs button {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  padding: 4px 10px;
+}
+
+.toolbox-tabs button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.toolbox-tabs button.active {
+  background: var(--selected);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.toolbox-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.toolbox-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+}
+
+.dialog .toolbox-field input,
+.dialog .toolbox-key-select {
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0 8px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+}
+
+.dialog .toolbox-key-select {
+  flex: 0 1 170px;
+  min-width: 0;
+}
+
+.toolbox-direction,
+.toolbox-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.toolbox-direction button.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.toolbox-direction .hint-text {
+  margin-left: auto;
+  font-size: 12px;
+}
+
+.toolbox-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.toolbox-side {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.toolbox-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.toolbox-side-head button {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.toolbox-side-head button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.dialog textarea.toolbox-text {
+  width: 100%;
+  height: 220px;
+  resize: vertical;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+  word-break: break-all;
+}
+
+.dialog textarea.toolbox-text[readonly] {
+  background: var(--panel);
+}
+
+button.toolbox-swap {
+  align-self: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--muted);
+}
+
+button.toolbox-swap:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.toolbox-pane .hint-text {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.toolbox-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+.toolbox-error button {
+  margin-left: 4px;
+  padding: 1px 8px;
+  font-size: 12px;
+}
+
+/* Key library */
+.key-add {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.key-add label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+}
+
+.dialog .key-add input,
+.dialog .key-rename input {
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0 8px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  min-width: 0;
+}
+
+.key-add button {
+  flex-shrink: 0;
+}
+
+.key-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.key-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  border-radius: 6px;
+}
+
+.key-row:hover {
+  background: var(--hover);
+}
+
+.key-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.key-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.key-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.key-value.revealed {
+  color: var(--text);
+  white-space: normal;
+  word-break: break-all;
+}
+
+.key-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.key-actions button {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.key-actions button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.key-actions button.danger {
+  color: var(--danger);
+}
+
+.key-rename {
+  flex: 1;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.key-rename input {
+  flex: 1;
+}

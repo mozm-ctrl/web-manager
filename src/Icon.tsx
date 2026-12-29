@@ -17,6 +17,7 @@ const paths = {
   download: "M12 4v11M7 10l5 5 5-5M5 20h14",
   search: "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M15.5 15.5 20 20",
   sun: "M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
+  toolbox: "M4 9h16v10H4zM9 9V6h6v3M4 13h16M10 13v2h4v-2",
 };
 
 export type IconName = keyof typeof paths;

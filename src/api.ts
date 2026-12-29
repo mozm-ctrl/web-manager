@@ -58,6 +58,17 @@ export interface DownloadInfo {
   state: "started" | "done" | "failed";
 }
 
+/** A key in the toolbox's key library, without its secret. */
+export interface KeySummary {
+  id: string;
+  name: string;
+}
+
+/** A saved key including its value (64 lowercase hex chars for the 32-byte key). */
+export interface SavedKey extends KeySummary {
+  key: string;
+}
+
 export type NavAction = "back" | "forward" | "reload" | "stop" | "home" | "go";
 
 export const api = {
@@ -94,4 +105,10 @@ export const api = {
   openCredentialPeek: (id: string) => invoke<void>("open_credential_peek", { id }),
   openDownload: (path: string) => invoke<void>("open_download", { path }),
   revealDownload: (path: string) => invoke<void>("reveal_download", { path }),
+  // Toolbox key library (stored in its own Keychain item, separate from the vault).
+  listKeys: () => invoke<KeySummary[]>("list_keys"),
+  addKey: (name: string, key: string) => invoke<KeySummary>("add_key", { name, key }),
+  renameKey: (id: string, name: string) => invoke<void>("rename_key", { id, name }),
+  deleteKey: (id: string) => invoke<void>("delete_key", { id }),
+  getKey: (id: string) => invoke<SavedKey>("get_key", { id }),
 };
