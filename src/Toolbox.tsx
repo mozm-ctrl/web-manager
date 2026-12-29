@@ -3,6 +3,7 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { api, type KeySummary } from "./api";
 import { bytesToHex, decrypt, encrypt, parseKey } from "./crypto";
 import { Icon } from "./Icon";
+import { describeJsonError } from "./json";
 import { useDrag } from "./useDrag";
 
 type ToolTab = "aes" | "json" | "keys";
@@ -493,7 +494,7 @@ function JsonTool() {
       setError(null);
     } catch (e) {
       setOutput("");
-      setError(`JSON 格式错误：${errorText(e)}`);
+      setError(`JSON 格式错误：${describeJsonError(input) ?? errorText(e)}`);
     }
   };
 
