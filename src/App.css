@@ -533,7 +533,13 @@ button.icon.tab-close {
   border-top: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+}
+
+/* Thin line between 工具箱 and 检查更新 so the two entries read as separate rows. */
+.footer-divider {
+  height: 1px;
+  background: var(--border);
 }
 
 button.check-update {
@@ -1063,4 +1069,36 @@ button.toolbox-swap:hover {
 
 .key-rename input {
   flex: 1;
+}
+
+/* AES key row: masked field + eye toggle + 保存 + key library picker. */
+.dialog .toolbox-key-row .icon.toolbox-eye {
+  width: 30px;
+  height: 30px;
+}
+
+.dialog .toolbox-key-row .icon.toolbox-eye[aria-pressed="true"] {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.dialog .toolbox-save-key {
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 10px;
+}
+
+.toolbox-save-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dialog .toolbox-save-form input {
+  flex: 1;
+  min-width: 0;
+}
+
+.toolbox-save-form button {
+  flex-shrink: 0;
 }

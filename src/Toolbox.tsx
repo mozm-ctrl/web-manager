@@ -90,7 +90,7 @@ export function ToolboxDialog({ onClose }: { onClose: () => void }) {
             密钥库
           </button>
         </div>
-        {tab === "aes" && <AesTool keys={keys} keysError={keysError} onGoKeys={() => setTab("keys")} />}
+        {tab === "aes" && <AesTool keys={keys} keysError={keysError} onGoKeys={() => setTab("keys")} onRefresh={refreshKeys} />}
         {tab === "json" && <JsonTool />}
         {tab === "keys" && <KeyLibrary keys={keys} keysError={keysError} onRefresh={refreshKeys} />}
       </div>
@@ -102,10 +102,12 @@ function AesTool({
   keys,
   keysError,
   onGoKeys,
+  onRefresh,
 }: {
   keys: KeySummary[] | null;
   keysError: string | null;
   onGoKeys: () => void;
+  onRefresh: () => Promise<void>;
 }) {
   const [keyText, setKeyText] = useState(() => {
     try {
@@ -114,6 +116,12 @@ function AesTool({
       return "";
     }
   });
+  // The key field is masked (black circles) until the eye button is clicked.
+  const [showKey, setShowKey] = useState(false);
+  // Inline "save to key library" form opened by the 保存 button.
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [saveName, setSaveName] = useState("");
+  const [saving, setSaving] = useState(false);
   // Remembers the key in the app's local storage so it does not have to be typed
   // again next time; clearing the field removes it.
   const rememberKey = (value: string) => {
@@ -263,6 +271,37 @@ function AesTool({
     }
   };
 
+  const openSave = () => {
+    if (!parsed.key) {
+      setError(parsed.error ?? "请输入密钥");
+      return;
+    }
+    setError(null);
+    setMessage(null);
+    setSaveName(`密钥 ${(keys?.length ?? 0) + 1}`);
+    setSaveOpen(true);
+  };
+
+  // Saves the key in the AES field into the key library (its own Keychain item).
+  const saveToLibrary = async () => {
+    if (!parsed.key) {
+      setError(parsed.error ?? "请输入密钥");
+      return;
+    }
+    setSaving(true);
+    try {
+      await api.addKey(saveName, bytesToHex(parsed.key));
+      setSaveOpen(false);
+      setSaveName("");
+      setMessage("已保存到密钥库，可在「密钥库」页签查看（默认遮蔽显示）");
+      await onRefresh();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const sourceText = source === "left" ? left : right;
   const sourceRole = source === "left" ? leftRole : rightRole;
   const looksLikeCiphertext = sourceRole === "plaintext" && sourceText.trim().startsWith("ENC(");
@@ -272,8 +311,9 @@ function AesTool({
     <div className="toolbox-pane">
       <label className="toolbox-field">
         密钥（32 字节：64 位 hex 或 base64）
-        <div className="field-row">
+        <div className="field-row toolbox-key-row">
           <input
+            type={showKey ? "text" : "password"}
             value={keyText}
             onChange={(e) => {
               rememberKey(e.target.value);
@@ -284,6 +324,19 @@ function AesTool({
             spellCheck={false}
             autoComplete="off"
           />
+          <button
+            type="button"
+            className="icon toolbox-eye"
+            title={showKey ? "隐藏密钥" : "显示密钥"}
+            aria-label={showKey ? "隐藏密钥" : "显示密钥"}
+            aria-pressed={showKey}
+            onClick={() => setShowKey((v) => !v)}
+          >
+            <Icon name={showKey ? "eyeOff" : "eye"} />
+          </button>
+          <button type="button" className="toolbox-save-key" title="保存到密钥库" onClick={openSave}>
+            保存
+          </button>
           <select
             className="toolbox-key-select"
             value=""
@@ -302,6 +355,32 @@ function AesTool({
           </select>
         </div>
       </label>
+      {saveOpen && (
+        <form
+          className="toolbox-save-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void saveToLibrary();
+          }}
+        >
+          <input
+            autoFocus
+            value={saveName}
+            onFocus={(e) => e.target.select()}
+            onChange={(e) => setSaveName(e.target.value)}
+            placeholder="密钥名称（可留空）"
+            aria-label="密钥名称"
+            spellCheck={false}
+            autoComplete="off"
+          />
+          <button type="submit" className="primary" disabled={saving}>
+            保存到密钥库
+          </button>
+          <button type="button" onClick={() => setSaveOpen(false)}>
+            取消
+          </button>
+        </form>
+      )}
       {parsed.error && <p className="toolbox-error">{parsed.error}</p>}
       {keysError && (
         <p className="toolbox-error">

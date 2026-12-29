@@ -432,6 +432,7 @@ function App() {
             <Icon name="toolbox" />
             <span>工具箱</span>
           </button>
+          <div className="footer-divider" aria-hidden="true" />
           <button
             className="check-update"
             title={updateAvailable ? "有新版本，点击查看" : "检查是否有新版本"}
