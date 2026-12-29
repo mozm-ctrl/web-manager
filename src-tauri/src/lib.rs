@@ -1565,6 +1565,26 @@ async fn open_credential_peek(app: AppHandle, id: String) -> Result<(), String> 
     Ok(())
 }
 
+/// Opens (or brings forward) the toolbox in a window of its own, so it can be
+/// resized freely and dragged anywhere on the desktop, outside the main window.
+#[tauri::command]
+async fn open_toolbox_window(app: AppHandle) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window("toolbox") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        return w.set_focus().map_err(|e| e.to_string());
+    }
+    WebviewWindowBuilder::new(&app, "toolbox", WebviewUrl::App("index.html?toolbox=1".into()))
+        .title("工具箱")
+        .inner_size(760.0, 600.0)
+        .min_inner_size(460.0, 340.0)
+        .resizable(true)
+        .devtools(false)
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -1648,6 +1668,7 @@ pub fn run() {
             open_download,
             reveal_download,
             open_credential_peek,
+            open_toolbox_window,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

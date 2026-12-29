@@ -426,7 +426,7 @@ function App() {
         <div className="sidebar-footer">
           <button
             className="toolbox-button"
-            title="工具箱：AES 加解密、JSON 格式化、密钥库"
+            title="工具箱：ENC 加解密、JSON 格式化、密钥库"
             onClick={() => setDialog({ kind: "toolbox" })}
           >
             <Icon name="toolbox" />
@@ -627,7 +627,15 @@ function App() {
             onClear={() => setDownloads([])}
           />
         ) : dialog?.kind === "toolbox" ? (
-          <ToolboxDialog onClose={() => setDialog(null)} />
+          <ToolboxDialog
+            onClose={() => setDialog(null)}
+            onPopOut={() => {
+              api
+                .openToolboxWindow()
+                .then(() => setDialog(null))
+                .catch((e) => setError(String(e)));
+            }}
+          />
         ) : dialog?.kind === "update" ? (
           <UpdateDialog
             update={dialog.update}

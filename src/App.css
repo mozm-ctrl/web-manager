@@ -780,9 +780,14 @@ button.toolbox-button:hover {
 
 /* The toolbox dialog: AES tool, JSON tool and key library. */
 .dialog.toolbox {
+  position: relative;
   width: min(760px, calc(100vw - 32px));
+  height: min(520px, calc(100vh - 48px));
+  min-width: 460px;
+  min-height: 340px;
+  max-width: calc(100vw - 32px);
   max-height: calc(100vh - 48px);
-  overflow-y: auto;
+  overflow: hidden;
   gap: 10px;
 }
 
@@ -790,6 +795,35 @@ button.toolbox-button:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+.toolbox-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+button.toolbox-popout {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.toolbox h3 {
+  margin: 0;
+}
+
+.toolbox p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.toolbox .hint-text {
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .toolbox-tabs {
@@ -822,6 +856,9 @@ button.toolbox-button:hover {
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
 
 .toolbox-field {
@@ -831,8 +868,8 @@ button.toolbox-button:hover {
   color: var(--muted);
 }
 
-.dialog .toolbox-field input,
-.dialog .toolbox-key-select {
+.toolbox input,
+.toolbox .toolbox-key-select {
   height: 30px;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -842,7 +879,7 @@ button.toolbox-button:hover {
   background: var(--bg);
 }
 
-.dialog .toolbox-key-select {
+.toolbox .toolbox-key-select {
   flex: 0 1 170px;
   min-width: 0;
 }
@@ -861,20 +898,18 @@ button.toolbox-button:hover {
   color: #fff;
 }
 
-.toolbox-direction .hint-text {
-  margin-left: auto;
-  font-size: 12px;
-}
-
 .toolbox-row {
   display: flex;
   align-items: stretch;
   gap: 8px;
+  flex: 1;
+  min-height: 0;
 }
 
 .toolbox-side {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -898,10 +933,11 @@ button.toolbox-button:hover {
   opacity: 0.5;
 }
 
-.dialog textarea.toolbox-text {
+.toolbox textarea.toolbox-text {
   width: 100%;
-  height: 220px;
-  resize: vertical;
+  flex: 1;
+  min-height: 100px;
+  resize: none;
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 8px;
@@ -913,7 +949,7 @@ button.toolbox-button:hover {
   word-break: break-all;
 }
 
-.dialog textarea.toolbox-text[readonly] {
+.toolbox textarea.toolbox-text[readonly] {
   background: var(--panel);
 }
 
@@ -969,8 +1005,8 @@ button.toolbox-swap:hover {
   color: var(--muted);
 }
 
-.dialog .key-add input,
-.dialog .key-rename input {
+.toolbox .key-add input,
+.toolbox .key-rename input {
   height: 30px;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -1024,18 +1060,11 @@ button.toolbox-swap:hover {
 .key-value {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  -webkit-user-select: text;
-  user-select: text;
-}
-
-.key-value.revealed {
   color: var(--text);
   white-space: normal;
   word-break: break-all;
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .key-actions {
@@ -1071,18 +1100,8 @@ button.toolbox-swap:hover {
   flex: 1;
 }
 
-/* AES key row: masked field + eye toggle + 保存 + key library picker. */
-.dialog .toolbox-key-row .icon.toolbox-eye {
-  width: 30px;
-  height: 30px;
-}
-
-.dialog .toolbox-key-row .icon.toolbox-eye[aria-pressed="true"] {
-  color: var(--text);
-  background: var(--hover);
-}
-
-.dialog .toolbox-save-key {
+/* Key row: key field + 保存 + key library picker. */
+.toolbox .toolbox-save-key {
   flex-shrink: 0;
   height: 30px;
   padding: 0 10px;
@@ -1094,11 +1113,47 @@ button.toolbox-swap:hover {
   gap: 6px;
 }
 
-.dialog .toolbox-save-form input {
+.toolbox .toolbox-save-form input {
   flex: 1;
   min-width: 0;
 }
 
 .toolbox-save-form button {
   flex-shrink: 0;
+}
+
+/* Drag handle in the dialog's bottom-right corner (see Toolbox.tsx). */
+.toolbox-resize-handle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+  height: 18px;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.toolbox-resize-handle::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  opacity: 0.6;
+}
+
+/* The toolbox in a window of its own (?toolbox=1): fills the window and grows
+   with it. */
+.toolbox-window {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--bg);
+  color: var(--text);
+  overflow: hidden;
 }

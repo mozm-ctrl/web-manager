@@ -92,6 +92,7 @@ export const api = {
   setCredential: (id: string, credential: Credential) =>
     invoke<void>("set_credential", { id, credential }),
   openCredentialPeek: (id: string) => invoke<void>("open_credential_peek", { id }),
+  openToolboxWindow: () => invoke<void>("open_toolbox_window"),
   openDownload: (path: string) => invoke<void>("open_download", { path }),
   revealDownload: (path: string) => invoke<void>("reveal_download", { path }),
 };

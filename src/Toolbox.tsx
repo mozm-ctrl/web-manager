@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { addKey, deleteKey, getKey, listKeys, renameKey, type KeySummary } from "./keyStore";
+import { addKey, deleteKey, getKey, listKeys, readSecret, renameKey, sealSecret, type SavedKey } from "./keyStore";
 import { bytesToHex, decrypt, encrypt, parseKey } from "./crypto";
 import { Icon } from "./Icon";
 import { describeJsonError } from "./json";
@@ -12,15 +13,108 @@ type Role = "plaintext" | "ciphertext";
 
 const opposite = (r: Role): Role => (r === "plaintext" ? "ciphertext" : "plaintext");
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
-const KEY_MASK = "••••••••••••••••••••••••••••••••";
-/** Last key typed / picked in the AES tool, kept in the app's local storage so it
- *  is remembered between openings (the key library itself stays in the Keychain). */
+/** Last key typed / picked in the ENC tool, kept in the app's local storage (encrypted)
+ *  so it is remembered between openings. */
 const AES_KEY_STORAGE = "toolboxAesKey";
+const MIN_WIDTH = 460;
+const MIN_HEIGHT = 340;
 
-export function ToolboxDialog({ onClose }: { onClose: () => void }) {
+export function ToolboxDialog({ onClose, onPopOut }: { onClose: () => void; onPopOut: () => void }) {
   const drag = useDrag();
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  // Drag the bottom-right corner to resize the dialog.
+  const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const el = dialogRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const maxW = Math.max(MIN_WIDTH, window.innerWidth - 16);
+    const maxH = Math.max(MIN_HEIGHT, window.innerHeight - 16);
+    const move = (ev: PointerEvent) => {
+      setSize({
+        w: Math.min(maxW, Math.max(MIN_WIDTH, rect.width + ev.clientX - startX)),
+        h: Math.min(maxH, Math.max(MIN_HEIGHT, rect.height + ev.clientY - startY)),
+      });
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+
+  // Only a press that starts on the backdrop closes the dialog: releasing a resize
+  // drag outside the dialog also produces a click on the backdrop.
+  const downOnBackdrop = useRef(false);
+
+  return (
+    <div
+      className="backdrop"
+      onPointerDown={(e) => {
+        downOnBackdrop.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (downOnBackdrop.current && e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        className="dialog toolbox"
+        role="dialog"
+        aria-label="工具箱"
+        style={{ ...drag.style, ...(size ? { width: size.w, height: size.h } : {}) }}
+        onPointerDown={drag.onPointerDown}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <ToolboxPanel onClose={onClose} onPopOut={onPopOut} />
+        <div
+          className="toolbox-resize-handle"
+          title="拖动调整大小"
+          aria-hidden="true"
+          onPointerDown={startResize}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** The toolbox in a window of its own (opened with 弹出窗口): fills the window and
+ *  grows with it, so it can be resized and moved anywhere on the desktop. */
+export function ToolboxWindow() {
+  const close = useCallback(() => {
+    getCurrentWindow().close().catch(() => {});
+  }, []);
+  useEffect(() => {
+    const apply = () => {
+      const dark = localStorage.getItem("theme") === "dark";
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+      getCurrentWindow()
+        .setTheme(dark ? "dark" : "light")
+        .catch(() => {});
+    };
+    apply();
+    window.addEventListener("storage", apply);
+    return () => window.removeEventListener("storage", apply);
+  }, []);
+  return (
+    <div className="toolbox-window toolbox">
+      <ToolboxPanel onClose={close} />
+    </div>
+  );
+}
+
+function ToolboxPanel({ onClose, onPopOut }: { onClose: () => void; onPopOut?: () => void }) {
   const [tab, setTab] = useState<ToolTab>("aes");
-  const [keys, setKeys] = useState<KeySummary[] | null>(null);
+  const [keys, setKeys] = useState<SavedKey[] | null>(null);
   const [keysError, setKeysError] = useState<string | null>(null);
 
   const refreshKeys = useCallback(async () => {
@@ -32,10 +126,10 @@ export function ToolboxDialog({ onClose }: { onClose: () => void }) {
     }
   }, []);
 
-  // The list holds only names. It comes from the app's local storage, so opening
-  // the toolbox never touches the Keychain or the account-password vault.
+  // The library comes from the app's local storage, so opening the toolbox never
+  // touches the Keychain or the account-password vault.
   useEffect(() => {
-    refreshKeys();
+    void refreshKeys();
   }, [refreshKeys]);
 
   useEffect(() => {
@@ -47,55 +141,61 @@ export function ToolboxDialog({ onClose }: { onClose: () => void }) {
   }, [onClose]);
 
   return (
-    <div className="backdrop" onClick={onClose}>
-      <div
-        className="dialog toolbox"
-        role="dialog"
-        aria-label="工具箱"
-        style={drag.style}
-        onPointerDown={drag.onPointerDown}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="toolbox-header">
-          <h3 className="drag-strip">工具箱</h3>
+    <>
+      <div className="toolbox-header">
+        <h3 className="drag-strip">工具箱</h3>
+        <div className="toolbox-header-actions">
+          {onPopOut && (
+            <button
+              type="button"
+              className="toolbox-popout"
+              title="弹出为独立窗口：可以拖到 app 外面，也能随意拉大拉小"
+              onClick={onPopOut}
+            >
+              <Icon name="popout" />
+              弹出窗口
+            </button>
+          )}
           <button type="button" className="icon" title="关闭" aria-label="关闭工具箱" onClick={onClose}>
             <Icon name="close" />
           </button>
         </div>
-        <div className="toolbox-tabs" role="tablist" aria-label="工具箱工具">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "aes"}
-            className={tab === "aes" ? "active" : ""}
-            onClick={() => setTab("aes")}
-          >
-            AES 加解密
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "json"}
-            className={tab === "json" ? "active" : ""}
-            onClick={() => setTab("json")}
-          >
-            JSON 格式化
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "keys"}
-            className={tab === "keys" ? "active" : ""}
-            onClick={() => setTab("keys")}
-          >
-            密钥库
-          </button>
-        </div>
-        {tab === "aes" && <AesTool keys={keys} keysError={keysError} onGoKeys={() => setTab("keys")} onRefresh={refreshKeys} />}
-        {tab === "json" && <JsonTool />}
-        {tab === "keys" && <KeyLibrary keys={keys} keysError={keysError} onRefresh={refreshKeys} />}
       </div>
-    </div>
+      <div className="toolbox-tabs" role="tablist" aria-label="工具箱工具">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "aes"}
+          className={tab === "aes" ? "active" : ""}
+          onClick={() => setTab("aes")}
+        >
+          ENC 加解密
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "json"}
+          className={tab === "json" ? "active" : ""}
+          onClick={() => setTab("json")}
+        >
+          JSON 格式化
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "keys"}
+          className={tab === "keys" ? "active" : ""}
+          onClick={() => setTab("keys")}
+        >
+          密钥库
+        </button>
+      </div>
+      {tab === "aes" && (
+        <AesTool keys={keys} keysError={keysError} onGoKeys={() => setTab("keys")} onRefresh={refreshKeys} />
+      )}
+      {tab === "json" && <JsonTool />}
+      {tab === "keys" && <KeyLibrary keys={keys} keysError={keysError} onRefresh={refreshKeys} />}
+    </>
   );
 }
 
@@ -105,34 +205,55 @@ function AesTool({
   onGoKeys,
   onRefresh,
 }: {
-  keys: KeySummary[] | null;
+  keys: SavedKey[] | null;
   keysError: string | null;
   onGoKeys: () => void;
   onRefresh: () => Promise<void>;
 }) {
-  const [keyText, setKeyText] = useState(() => {
-    try {
-      return localStorage.getItem(AES_KEY_STORAGE) ?? "";
-    } catch {
-      return "";
-    }
-  });
-  // The key field is masked (black circles) until the eye button is clicked.
-  const [showKey, setShowKey] = useState(false);
+  const [keyText, setKeyText] = useState("");
   // Inline "save to key library" form opened by the 保存 button.
   const [saveOpen, setSaveOpen] = useState(false);
   const [saveName, setSaveName] = useState("");
   const [saving, setSaving] = useState(false);
+  // Ignores results of an older (slower) save after a newer keystroke.
+  const saveSeq = useRef(0);
+
+  // Load the remembered key (stored encrypted in the app's local storage).
+  useEffect(() => {
+    let alive = true;
+    readSecret(AES_KEY_STORAGE)
+      .then((value) => {
+        if (alive && value) setKeyText((cur) => (cur === "" ? value : cur));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   // Remembers the key in the app's local storage so it does not have to be typed
   // again next time; clearing the field removes it.
   const rememberKey = (value: string) => {
     setKeyText(value);
-    try {
-      if (value.trim() === "") localStorage.removeItem(AES_KEY_STORAGE);
-      else localStorage.setItem(AES_KEY_STORAGE, value);
-    } catch {
-      /* storage unavailable: the key still works for this session */
+    const id = ++saveSeq.current;
+    if (value.trim() === "") {
+      try {
+        localStorage.removeItem(AES_KEY_STORAGE);
+      } catch {
+        /* storage unavailable: the key still works for this session */
+      }
+      return;
     }
+    sealSecret(value)
+      .then((sealed) => {
+        if (id !== saveSeq.current) return;
+        try {
+          localStorage.setItem(AES_KEY_STORAGE, sealed);
+        } catch {
+          /* storage unavailable: the key still works for this session */
+        }
+      })
+      .catch(() => {});
   };
   const [left, setLeft] = useState("");
   const [right, setRight] = useState("");
@@ -285,7 +406,7 @@ function AesTool({
     setSaveOpen(true);
   };
 
-  // Saves the key in the AES field into the key library (its own Keychain item).
+  // Saves the key in the ENC field into the key library.
   const saveToLibrary = async () => {
     if (!parsed.key) {
       setError(parsed.error ?? "请输入密钥");
@@ -296,7 +417,7 @@ function AesTool({
       await addKey(saveName, bytesToHex(parsed.key));
       setSaveOpen(false);
       setSaveName("");
-      setMessage("已保存到密钥库，可在「密钥库」页签查看（默认遮蔽显示）");
+      setMessage("已保存到密钥库，可在「密钥库」页签查看");
       await onRefresh();
     } catch (e) {
       setError(errorText(e));
@@ -305,9 +426,6 @@ function AesTool({
     }
   };
 
-  const sourceText = source === "left" ? left : right;
-  const sourceRole = source === "left" ? leftRole : rightRole;
-  const looksLikeCiphertext = sourceRole === "plaintext" && sourceText.trim().startsWith("ENC(");
   const leftIsPlain = leftRole === "plaintext";
 
   return (
@@ -316,7 +434,7 @@ function AesTool({
         密钥（32 字节：64 位 hex 或 base64）
         <div className="field-row toolbox-key-row">
           <input
-            type={showKey ? "text" : "password"}
+            type="text"
             value={keyText}
             onChange={(e) => {
               rememberKey(e.target.value);
@@ -327,16 +445,6 @@ function AesTool({
             spellCheck={false}
             autoComplete="off"
           />
-          <button
-            type="button"
-            className="icon toolbox-eye"
-            title={showKey ? "隐藏密钥" : "显示密钥"}
-            aria-label={showKey ? "隐藏密钥" : "显示密钥"}
-            aria-pressed={showKey}
-            onClick={() => setShowKey((v) => !v)}
-          >
-            <Icon name={showKey ? "eyeOff" : "eye"} />
-          </button>
           <button type="button" className="toolbox-save-key" title="保存到密钥库" onClick={openSave}>
             保存
           </button>
@@ -414,7 +522,6 @@ function AesTool({
         <button type="button" onClick={clear} disabled={!left && !right && !error}>
           清空
         </button>
-        <span className="hint-text">在任意一边输入，结果出现在另一边；点「加密 / 解密」或 ⇄ 可互换方向。</span>
       </div>
 
       <div className="toolbox-row">
@@ -462,17 +569,11 @@ function AesTool({
           {error}
         </p>
       )}
-      {looksLikeCiphertext && (
-        <p className="hint-text">输入内容看起来是 ENC(...) 密文；如果要解密，请点「解密」切换方向。</p>
-      )}
       {message && (
         <p className="hint-text" role="status">
           {message}
         </p>
       )}
-      <p className="hint-text">
-        与 r2-body-crypto 的 main.go 格式一致：AES-256-GCM，12 字节随机 nonce 拼在密文前，输出 ENC(base64(nonce ‖ 密文 ‖ 认证标签))，不使用 AAD。加解密全部在本机用 Web Crypto 完成。这里填过的密钥会记在本机，下次打开工具箱自动填上（清空密钥即删除记录）。
-      </p>
     </div>
   );
 }
@@ -586,7 +687,7 @@ function KeyLibrary({
   keysError,
   onRefresh,
 }: {
-  keys: KeySummary[] | null;
+  keys: SavedKey[] | null;
   keysError: string | null;
   onRefresh: () => Promise<void>;
 }) {
@@ -594,9 +695,6 @@ function KeyLibrary({
   const [keyInput, setKeyInput] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  // Plaintext of the keys the user explicitly asked to reveal, by id. Everything
-  // else stays masked; adding a key keeps it masked.
-  const [revealed, setRevealed] = useState<Record<string, string>>({});
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -622,7 +720,7 @@ function KeyLibrary({
       setName("");
       setKeyInput("");
       await onRefresh();
-      setMessage("已保存到密钥库（默认遮蔽显示）");
+      setMessage("已保存到密钥库");
     } catch (e) {
       setFormError(errorText(e));
     } finally {
@@ -630,23 +728,7 @@ function KeyLibrary({
     }
   };
 
-  const toggleReveal = async (id: string) => {
-    setMessage(null);
-    if (revealed[id] !== undefined) {
-      setRevealed(({ [id]: _, ...rest }) => rest);
-      return;
-    }
-    try {
-      const saved = await getKey(id);
-      setRevealed((r) => ({ ...r, [id]: saved.key }));
-    } catch (e) {
-      setMessage(errorText(e));
-    }
-  };
-
-  const copyKey = async (id: string) => {
-    const text = revealed[id];
-    if (!text) return;
+  const copyKey = async (text: string) => {
     try {
       await writeText(text);
       setMessage("已复制密钥");
@@ -675,7 +757,6 @@ function KeyLibrary({
     try {
       await deleteKey(id);
       setConfirmDelete(null);
-      setRevealed(({ [id]: _, ...rest }) => rest);
       await onRefresh();
       setMessage("已删除");
     } catch (e) {
@@ -719,10 +800,6 @@ function KeyLibrary({
         </button>
       </form>
 
-      <p className="hint-text">
-        密钥保存在 app 自己的本地存储里（不再存系统钥匙串，所以不会弹密码框），与账号密码的 vault 分开，不会写入
-        sites.json。列表默认遮蔽显示，点「显示明文」才可查看和复制。
-      </p>
       {formError && (
         <p className="toolbox-error" role="alert">
           {formError}
@@ -741,87 +818,76 @@ function KeyLibrary({
       {keys === null && !keysError && <p className="hint-text">正在读取密钥库…</p>}
       {keys !== null && keys.length === 0 && <p className="hint-text">密钥库还是空的，在上方输入名称和密钥即可保存。</p>}
       <ul className="key-list">
-        {(keys ?? []).map((k) => {
-          const plain = revealed[k.id];
-          return (
-            <li key={k.id} className="key-row">
-              {renaming === k.id ? (
-                <form
-                  className="key-rename"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void saveRename(k.id);
-                  }}
-                >
-                  <input
-                    autoFocus
-                    value={renameValue}
-                    onChange={(e) => setRenameValue(e.target.value)}
-                    aria-label="新名称"
-                    spellCheck={false}
-                    autoComplete="off"
-                  />
-                  <button type="submit">保存</button>
-                  <button type="button" onClick={() => setRenaming(null)}>
-                    取消
+        {(keys ?? []).map((k) => (
+          <li key={k.id} className="key-row">
+            {renaming === k.id ? (
+              <form
+                className="key-rename"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void saveRename(k.id);
+                }}
+              >
+                <input
+                  autoFocus
+                  value={renameValue}
+                  onChange={(e) => setRenameValue(e.target.value)}
+                  aria-label="新名称"
+                  spellCheck={false}
+                  autoComplete="off"
+                />
+                <button type="submit">保存</button>
+                <button type="button" onClick={() => setRenaming(null)}>
+                  取消
+                </button>
+              </form>
+            ) : (
+              <>
+                <div className="key-main">
+                  <span className="key-name">{k.name}</span>
+                  <span className="key-value">{k.key}</span>
+                </div>
+                <div className="key-actions">
+                  <button type="button" title="复制密钥" onClick={() => void copyKey(k.key)}>
+                    复制
                   </button>
-                </form>
-              ) : (
-                <>
-                  <div className="key-main">
-                    <span className="key-name">{k.name}</span>
-                    <span className={`key-value ${plain ? "revealed" : ""}`}>{plain ?? KEY_MASK}</span>
-                  </div>
-                  <div className="key-actions">
-                    <button type="button" onClick={() => void toggleReveal(k.id)}>
-                      {plain ? "隐藏" : "显示明文"}
-                    </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRenaming(k.id);
+                      setRenameValue(k.name);
+                      setConfirmDelete(null);
+                      setMessage(null);
+                    }}
+                  >
+                    重命名
+                  </button>
+                  {confirmDelete === k.id ? (
+                    <>
+                      <button type="button" className="danger" onClick={() => void remove(k.id)}>
+                        确认删除
+                      </button>
+                      <button type="button" onClick={() => setConfirmDelete(null)}>
+                        取消
+                      </button>
+                    </>
+                  ) : (
                     <button
                       type="button"
-                      disabled={!plain}
-                      title={plain ? "复制密钥" : "先点「显示明文」"}
-                      onClick={() => void copyKey(k.id)}
-                    >
-                      复制
-                    </button>
-                    <button
-                      type="button"
+                      className="danger"
                       onClick={() => {
-                        setRenaming(k.id);
-                        setRenameValue(k.name);
-                        setConfirmDelete(null);
-                        setMessage(null);
+                        setConfirmDelete(k.id);
+                        setRenaming(null);
                       }}
                     >
-                      重命名
+                      删除
                     </button>
-                    {confirmDelete === k.id ? (
-                      <>
-                        <button type="button" className="danger" onClick={() => void remove(k.id)}>
-                          确认删除
-                        </button>
-                        <button type="button" onClick={() => setConfirmDelete(null)}>
-                          取消
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        className="danger"
-                        onClick={() => {
-                          setConfirmDelete(k.id);
-                          setRenaming(null);
-                        }}
-                      >
-                        删除
-                      </button>
-                    )}
-                  </div>
-                </>
-              )}
-            </li>
-          );
-        })}
+                  )}
+                </div>
+              </>
+            )}
+          </li>
+        ))}
       </ul>
     </div>
   );

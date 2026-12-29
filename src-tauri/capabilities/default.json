@@ -1,12 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Only the local UI (webview \"main\" and the small credential windows \"peek-*\") may call commands; account webviews load remote sites and get no IPC access.",
+  "description": "Only the local UI (webview \"main\", the small credential windows \"peek-*\" and the popped-out \"toolbox\" window) may call commands; account webviews load remote sites and get no IPC access.",
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize",
     "core:window:allow-set-theme",
+    "core:window:allow-close",
     "opener:default",
     "clipboard-manager:allow-write-text",
     "updater:default",
@@ -14,6 +15,7 @@
   ],
   "webviews": [
     "main",
-    "peek-*"
+    "peek-*",
+    "toolbox"
   ]
 }
