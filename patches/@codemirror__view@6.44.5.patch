@@ -1,8 +1,19 @@
 diff --git a/dist/index.js b/dist/index.js
-index 8c6b13d6abeed56d3ce0e350211decc150ff167d..9bcafafa168a5ed2ef80c768dc9fa4b77b769e83 100644
+index 8c6b13d6abeed56d3ce0e350211decc150ff167d..ea7d37a367b23fb7fc8cd76b1a88fbf751896c16 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -6736,13 +6736,21 @@ class ViewState {
+@@ -726,7 +726,9 @@ function restoreScrollStack(stack, vert = true) {
+ }
+ let preventScrollSupported = null;
+ // Safari 26 breaks preventScroll support
+-if (browser.safari && browser.safari_version >= 26)
++// Patched: an embedded WKWebView (as in Tauri) reports no version, so treat that as
++// affected too. Otherwise clicking after dragging the scrollbar jumps to the old cursor.
++if (browser.safari && (browser.safari_version >= 26 || !/\bVersion\/\d/.test(navigator.userAgent)))
+     preventScrollSupported = false;
+ // Feature-detects support for .focus({preventScroll: true}), and uses
+ // a fallback kludge when not supported.
+@@ -6736,13 +6738,21 @@ class ViewState {
                  if (to < line.to && mayMeasure && wrapping &&
                      mayMeasure.visibleRanges.some(r => r.from <= to && r.to >= to)) {
                      let lineStart = mayMeasure.moveToLineBoundary(EditorSelection.cursor(to), false, true).head;
@@ -25,7 +36,7 @@ index 8c6b13d6abeed56d3ce0e350211decc150ff167d..9bcafafa168a5ed2ef80c768dc9fa4b7
              gaps.push(gap);
          };
          let checkLine = (line) => {
-@@ -6756,15 +6764,17 @@ class ViewState {
+@@ -6756,15 +6766,17 @@ class ViewState {
              if (wrapping) {
                  let marginHeight = (margin / this.heightOracle.lineLength) * this.heightOracle.lineHeight;
                  let top, bot;
@@ -46,7 +57,7 @@ index 8c6b13d6abeed56d3ce0e350211decc150ff167d..9bcafafa168a5ed2ef80c768dc9fa4b7
                  }
                  viewFrom = findPosition(structure, top);
                  viewTo = findPosition(structure, bot);
-@@ -6807,20 +6817,24 @@ class ViewState {
+@@ -6807,20 +6819,24 @@ class ViewState {
          }
          return gaps;
      }

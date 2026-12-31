@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  '@codemirror/view@6.44.5': d6fd23e12ae364a81b58fdfe21d56a1a3888f2371a7619585cd28f50bdaa0c24
+  '@codemirror/view@6.44.5': 6f21141b0c0c1ac0f75e69072142a2832db607a07e1b1687fa5a201d83ba4b6d
 
 importers:
 
@@ -28,7 +28,7 @@ importers:
         version: 6.7.6
       '@codemirror/view':
         specifier: ^6.44.5
-        version: 6.44.5(patch_hash=d6fd23e12ae364a81b58fdfe21d56a1a3888f2371a7619585cd28f50bdaa0c24)
+        version: 6.44.5(patch_hash=6f21141b0c0c1ac0f75e69072142a2832db607a07e1b1687fa5a201d83ba4b6d)
       '@lezer/highlight':
         specifier: ^1.2.5
         version: 1.2.5
@@ -539,7 +539,7 @@ snapshots:
     dependencies:
       '@codemirror/language': 6.13.1
       '@codemirror/state': 6.7.6
-      '@codemirror/view': 6.44.5(patch_hash=d6fd23e12ae364a81b58fdfe21d56a1a3888f2371a7619585cd28f50bdaa0c24)
+      '@codemirror/view': 6.44.5(patch_hash=6f21141b0c0c1ac0f75e69072142a2832db607a07e1b1687fa5a201d83ba4b6d)
       '@lezer/common': 1.5.7
 
   '@codemirror/lang-json@6.0.2':
@@ -551,7 +551,7 @@ snapshots:
     dependencies:
       '@codemirror/state': 6.7.6
       '@codemirror/streamparser': 6.0.0
-      '@codemirror/view': 6.44.5(patch_hash=d6fd23e12ae364a81b58fdfe21d56a1a3888f2371a7619585cd28f50bdaa0c24)
+      '@codemirror/view': 6.44.5(patch_hash=6f21141b0c0c1ac0f75e69072142a2832db607a07e1b1687fa5a201d83ba4b6d)
       '@lezer/common': 1.5.7
       '@lezer/highlight': 1.2.5
       '@lezer/lr': 1.4.14
@@ -560,7 +560,7 @@ snapshots:
   '@codemirror/search@6.7.3':
     dependencies:
       '@codemirror/state': 6.7.6
-      '@codemirror/view': 6.44.5(patch_hash=d6fd23e12ae364a81b58fdfe21d56a1a3888f2371a7619585cd28f50bdaa0c24)
+      '@codemirror/view': 6.44.5(patch_hash=6f21141b0c0c1ac0f75e69072142a2832db607a07e1b1687fa5a201d83ba4b6d)
       crelt: 1.0.7
 
   '@codemirror/state@6.7.6':
@@ -569,7 +569,7 @@ snapshots:
 
   '@codemirror/streamparser@6.0.0': {}
 
-  '@codemirror/view@6.44.5(patch_hash=d6fd23e12ae364a81b58fdfe21d56a1a3888f2371a7619585cd28f50bdaa0c24)':
+  '@codemirror/view@6.44.5(patch_hash=6f21141b0c0c1ac0f75e69072142a2832db607a07e1b1687fa5a201d83ba4b6d)':
     dependencies:
       '@codemirror/state': 6.7.6
       crelt: 1.0.7
