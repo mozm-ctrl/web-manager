@@ -5,6 +5,7 @@ import { addKey, deleteKey, getKey, listKeys, readSecret, renameKey, sealSecret,
 import { decrypt, encrypt, parseKey } from "./crypto";
 import { Icon } from "./Icon";
 import { describeJsonError } from "./json";
+import { ToolText } from "./ToolText";
 
 type ToolTab = "aes" | "json" | "keys";
 /** What a text box holds: plaintext, or an ENC(...) ciphertext. */
@@ -72,9 +73,6 @@ function ToolboxPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <div className="toolbox-header">
-        <h3>工具箱</h3>
-      </div>
       <div className="toolbox-tabs" role="tablist" aria-label="工具箱工具">
         <button
           type="button"
@@ -458,14 +456,11 @@ function AesTool({
               复制
             </button>
           </div>
-          <textarea
-            className="toolbox-text"
+          <ToolText
             value={left}
-            onChange={(e) => editLeft(e.target.value)}
+            onChange={editLeft}
             placeholder={leftIsPlain ? "在这里输入或粘贴明文…" : "在这里输入或粘贴 ENC(...) 密文…"}
-            aria-label={leftIsPlain ? "明文" : "密文"}
-            spellCheck={false}
-            autoComplete="off"
+            label={leftIsPlain ? "明文" : "密文"}
           />
         </div>
         <button type="button" className="toolbox-swap" title="互换左右（切换加密 / 解密方向）" aria-label="互换左右方向" onClick={swap}>
@@ -478,14 +473,11 @@ function AesTool({
               复制
             </button>
           </div>
-          <textarea
-            className="toolbox-text"
+          <ToolText
             value={right}
-            onChange={(e) => editRight(e.target.value)}
+            onChange={editRight}
             placeholder={leftIsPlain ? "密文会显示在这里，也可以在这里粘贴 ENC(...) 密文来解密…" : "明文会显示在这里，也可以在这里输入明文来加密…"}
-            aria-label={leftIsPlain ? "密文" : "明文"}
-            spellCheck={false}
-            autoComplete="off"
+            label={leftIsPlain ? "密文" : "明文"}
           />
         </div>
       </div>
@@ -564,17 +556,14 @@ function JsonTool() {
           <div className="toolbox-side-head">
             <span>输入 JSON</span>
           </div>
-          <textarea
-            className="toolbox-text"
+          <ToolText
             value={input}
-            onChange={(e) => {
-              setInput(e.target.value);
+            onChange={(value) => {
+              setInput(value);
               setMessage(null);
             }}
             placeholder='粘贴 JSON，例如 {"name":"绿狐","items":[1,2,3]}'
-            aria-label="输入 JSON"
-            spellCheck={false}
-            autoComplete="off"
+            label="输入 JSON"
           />
         </div>
         <div className="toolbox-side">
@@ -584,13 +573,10 @@ function JsonTool() {
               复制
             </button>
           </div>
-          <textarea
-            className="toolbox-text"
+          <ToolText
             value={output}
-            readOnly
             placeholder="点「格式化」或「压缩」后，结果显示在这里"
-            aria-label="JSON 结果"
-            spellCheck={false}
+            label="JSON 结果"
           />
         </div>
       </div>

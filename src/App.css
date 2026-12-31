@@ -780,16 +780,6 @@ button.toolbox-button:hover {
 
 /* The toolbox window: ENC tool, JSON tool and key library. */
 
-.toolbox-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.toolbox h3 {
-  margin: 0;
-}
-
 .toolbox p {
   margin: 0;
   line-height: 1.5;
@@ -890,6 +880,9 @@ button.toolbox-button:hover {
 }
 
 .toolbox-side-head {
+  /* Same height with and without a 复制 button, so both text boxes line up. */
+  height: 24px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -923,8 +916,76 @@ button.toolbox-button:hover {
   word-break: break-all;
 }
 
-.toolbox textarea.toolbox-text[readonly] {
+.toolbox textarea.toolbox-text[readonly],
+.toolbox-large.readonly {
   background: var(--panel);
+}
+
+/* Focus ring drawn inside the box: the scrolling pane would cut off an outer one. */
+.toolbox input:focus,
+.toolbox select:focus,
+.toolbox textarea:focus,
+.toolbox-large:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Very large text (see ToolText.tsx): only the rows in view are rendered. */
+.toolbox-large {
+  flex: 1;
+  min-height: 100px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--bg);
+}
+
+.toolbox-large-view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  /* Keeps the scrolling rows clear of the focus ring. */
+  margin: 2px;
+  overflow-x: hidden;
+  overflow-y: scroll;
+  outline: none;
+}
+
+.toolbox-large-row {
+  position: absolute;
+  left: 8px;
+  height: 18px;
+  line-height: 18px;
+  white-space: pre;
+  tab-size: 2;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.toolbox-large.all-selected .toolbox-large-row {
+  background: var(--selected);
+}
+
+.toolbox-large-ruler {
+  position: absolute;
+  visibility: hidden;
+  white-space: pre;
+}
+
+.toolbox-large-note {
+  flex-shrink: 0;
+  margin: 0 2px 2px;
+  padding: 3px 6px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 button.toolbox-swap {

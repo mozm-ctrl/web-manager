@@ -35,7 +35,10 @@ export function describeJsonError(text: string): string | null {
     fail('字符串没有结束（缺少双引号 "）');
   };
   const number = () => {
-    const m = /^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?/.exec(text.slice(i));
+    // Sticky instead of slicing the rest of the text for every number.
+    const re = /-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?/y;
+    re.lastIndex = i;
+    const m = re.exec(text);
     if (!m) fail("数字格式不正确");
     i += m![0].length;
   };
