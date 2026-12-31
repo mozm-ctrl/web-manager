@@ -1,0 +1,85 @@
+diff --git a/dist/index.js b/dist/index.js
+index 8c6b13d6abeed56d3ce0e350211decc150ff167d..9bcafafa168a5ed2ef80c768dc9fa4b77b769e83 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -6736,13 +6736,21 @@ class ViewState {
+                 if (to < line.to && mayMeasure && wrapping &&
+                     mayMeasure.visibleRanges.some(r => r.from <= to && r.to >= to)) {
+                     let lineStart = mayMeasure.moveToLineBoundary(EditorSelection.cursor(to), false, true).head;
+-                    if (lineStart > from)
++                    // Patched: a line start far from `to` is a bad measurement, and
++                    // using it would render everything in between.
++                    if (lineStart > from && to - lineStart < 2000)
+                         to = lineStart;
+                 }
+                 let size = this.gapSize(line, from, to, structure, current);
+                 let displaySize = wrapping || size < 2000000 /* VP.MaxHorizGap */ ? size : 2000000 /* VP.MaxHorizGap */;
+                 gap = new LineGap(from, to, size, displaySize);
+             }
++            else if (wrapping) {
++                // Patched: a kept gap may have an outdated size.
++                let size = this.gapSize(line, gap.from, gap.to, structure, current);
++                if (Math.abs(size - gap.size) > 1)
++                    gap = new LineGap(gap.from, gap.to, size, size);
++            }
+             gaps.push(gap);
+         };
+         let checkLine = (line) => {
+@@ -6756,15 +6764,17 @@ class ViewState {
+             if (wrapping) {
+                 let marginHeight = (margin / this.heightOracle.lineLength) * this.heightOracle.lineHeight;
+                 let top, bot;
++                // Patched: same height as in gapSize, see wrappedHeight.
++                let height = this.wrappedHeight(structure);
+                 if (target != null) {
+                     let targetFrac = findFraction(structure, target);
+-                    let spaceFrac = ((this.visibleBottom - this.visibleTop) / 2 + marginHeight) / line.height;
++                    let spaceFrac = ((this.visibleBottom - this.visibleTop) / 2 + marginHeight) / height;
+                     top = targetFrac - spaceFrac;
+                     bot = targetFrac + spaceFrac;
+                 }
+                 else {
+-                    top = (this.visibleTop - line.top - marginHeight) / line.height;
+-                    bot = (this.visibleBottom - line.top + marginHeight) / line.height;
++                    top = (this.visibleTop - line.top - marginHeight) / height;
++                    bot = (this.visibleBottom - line.top + marginHeight) / height;
+                 }
+                 viewFrom = findPosition(structure, top);
+                 viewTo = findPosition(structure, bot);
+@@ -6807,20 +6817,24 @@ class ViewState {
+         }
+         return gaps;
+     }
++    // Patched: height of a wrapped line, from the number of columns that fit. The
++    // original derived gap sizes from the text rendered last, while positions came
++    // from the line's height. For lines of millions of characters the two drifted
++    // apart by more than the rendered margin, which left the screen blank.
++    wrappedHeight(structure) {
++        let line = this.view.contentDOM.querySelector(".cm-line"), padding = 0;
++        if (line) {
++            let style = window.getComputedStyle(line);
++            padding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
++        }
++        let columns = Math.max(5, Math.floor((this.contentDOMWidth / this.scaleX - padding) / this.heightOracle.charWidth + .01));
++        return Math.ceil(structure.total / columns) * this.heightOracle.lineHeight;
++    }
+     gapSize(line, from, to, structure, current) {
+         let fraction = findFraction(structure, to) - findFraction(structure, from);
+-        if (this.heightOracle.lineWrapping) {
+-            let { height, length } = line;
+-            for (let gap of current)
+-                if (gap.from >= line.from && gap.to <= line.to) {
+-                    height -= gap.size;
+-                    length -= gap.to - gap.from;
+-                }
+-            return (height / length) * line.length * fraction;
+-        }
+-        else {
+-            return structure.total * this.heightOracle.charWidth * fraction;
+-        }
++        if (this.heightOracle.lineWrapping)
++            return this.wrappedHeight(structure) * fraction;
++        return structure.total * this.heightOracle.charWidth * fraction;
+     }
+     updateLineGaps(gaps) {
+         if (!LineGap.same(gaps, this.lineGaps)) {

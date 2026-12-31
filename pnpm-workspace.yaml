@@ -1,0 +1,2 @@
+patchedDependencies:
+  '@codemirror/view@6.44.5': patches/@codemirror__view@6.44.5.patch
