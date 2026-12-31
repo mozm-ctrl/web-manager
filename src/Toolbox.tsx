@@ -172,8 +172,9 @@ function AesTool({
   };
   const [left, setLeft] = useState("");
   const [right, setRight] = useState("");
+  // Starts with decrypting, the more common use.
   // "plaintext": left holds 明文 and right holds 密文; "ciphertext": the other way round.
-  const [leftRole, setLeftRole] = useState<Role>("plaintext");
+  const [leftRole, setLeftRole] = useState<Role>("ciphertext");
   // The box the user last edited: it is the input, the other box shows the result.
   const [source, setSource] = useState<"left" | "right">("left");
   const [error, setError] = useState<string | null>(null);
@@ -435,19 +436,19 @@ function AesTool({
       <div className="toolbox-direction" role="group" aria-label="加解密方向">
         <button
           type="button"
-          className={leftIsPlain ? "active" : ""}
-          aria-pressed={leftIsPlain}
-          onClick={() => setDirection("plaintext")}
-        >
-          加密
-        </button>
-        <button
-          type="button"
           className={!leftIsPlain ? "active" : ""}
           aria-pressed={!leftIsPlain}
           onClick={() => setDirection("ciphertext")}
         >
           解密
+        </button>
+        <button
+          type="button"
+          className={leftIsPlain ? "active" : ""}
+          aria-pressed={leftIsPlain}
+          onClick={() => setDirection("plaintext")}
+        >
+          加密
         </button>
         <button type="button" onClick={clear} disabled={!left && !right && !error}>
           清空
