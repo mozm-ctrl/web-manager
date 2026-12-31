@@ -1,177 +1,130 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef } from "react";
+import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { json } from "@codemirror/lang-json";
+import { bracketMatching, foldGutter, foldKeymap, syntaxHighlighting } from "@codemirror/language";
+import { search, searchKeymap } from "@codemirror/search";
+import { Annotation, Compartment, EditorState, type Transaction } from "@codemirror/state";
+import { EditorView, keymap, lineNumbers, placeholder as placeholderText } from "@codemirror/view";
+import { classHighlighter } from "@lezer/highlight";
 
-/** Longer text is shown in LargeText: laying it out in a <textarea> (above all one
- *  very long line) blocks WebKit for so long that the window appears frozen. */
-const LARGE_TEXT = 100_000;
-const ROW_HEIGHT = 18;
-const PADDING = 8;
-const OVERSCAN = 20;
+/** Marks a change that came from the `value` prop rather than from the user. */
+const fromProps = Annotation.define<boolean>();
 
-interface Props {
+/** From this line length on, CodeMirror leaves out parts of a wrapped line, and with the
+ *  cursor inside such a line, scrolling away from it hangs WebKit. */
+const LONG_LINE = 20_000;
+const wrapping = new Compartment();
+const noWrap: [] = [];
+
+/** Wraps lines, except while the text has a very long one (then it scrolls sideways).
+ *  Part of the same transaction, so a long line is never laid out wrapped. */
+const wrapUnlessLong = EditorState.transactionExtender.of((tr: Transaction) => {
+  if (!tr.docChanged) return null;
+  let long = false;
+  let replacedAll = false;
+  tr.changes.iterChangedRanges((fromA, toA, fromB, toB) => {
+    if (fromA === 0 && toA === tr.startState.doc.length) replacedAll = true;
+    for (let pos = fromB; !long && pos <= toB; ) {
+      const line = tr.newDoc.lineAt(pos);
+      long = line.length >= LONG_LINE;
+      pos = line.to + 1;
+    }
+  });
+  const wrapped = wrapping.get(tr.startState) !== noWrap;
+  if (long && wrapped) return { effects: wrapping.reconfigure(noWrap) };
+  if (!long && replacedAll && !wrapped) return { effects: wrapping.reconfigure(EditorView.lineWrapping) };
+  return null;
+});
+const phrases = EditorState.phrases.of({
+  Find: "查找",
+  Replace: "替换为",
+  next: "下一个",
+  previous: "上一个",
+  all: "全选",
+  "match case": "区分大小写",
+  regexp: "正则",
+  "by word": "整词",
+  replace: "替换",
+  "replace all": "全部替换",
+  close: "关闭",
+  "current match": "当前匹配",
+  "replaced $ matches": "已替换 $ 处",
+  "replaced match on line $": "已替换第 $ 行的匹配",
+  "on line": "所在行",
+  "Fold line": "折叠",
+  "Unfold line": "展开",
+  "folded code": "已折叠的内容",
+  "unfold": "展开",
+});
+
+/**
+ * A toolbox text box. It is a CodeMirror editor because a <textarea> lays out its
+ * whole text at once, which freezes WebKit on JSON of several MB; CodeMirror only
+ * renders the part in view, so such text stays editable.
+ */
+export function ToolText({
+  value,
+  onChange,
+  placeholder,
+  label,
+  language,
+}: {
   value: string;
-  /** Absent for a read-only box. */
-  onChange?: (value: string) => void;
+  onChange: (value: string) => void;
   placeholder: string;
   label: string;
-}
+  language?: "json";
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const view = useRef<EditorView | null>(null);
+  // Text the editor currently holds, as last reported or received.
+  const current = useRef("");
+  const report = useRef(onChange);
+  report.current = onChange;
 
-/** A toolbox text box. Any size of text can be pasted into it or shown in it. */
-export function ToolText({ value, onChange, placeholder, label }: Props) {
-  if (value.length > LARGE_TEXT) return <LargeText value={value} onChange={onChange} label={label} />;
-
-  // Large pastes go straight to the state, so the textarea never has to lay them out.
-  const paste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
-    const text = e.clipboardData.getData("text/plain");
-    if (!onChange || value.length + text.length <= LARGE_TEXT) return;
-    e.preventDefault();
-    const { selectionStart, selectionEnd } = e.currentTarget;
-    onChange(value.slice(0, selectionStart) + text + value.slice(selectionEnd));
-  };
-
-  return (
-    <textarea
-      className="toolbox-text"
-      value={value}
-      readOnly={!onChange}
-      onChange={(e) => onChange?.(e.target.value)}
-      onPaste={paste}
-      placeholder={placeholder}
-      aria-label={label}
-      spellCheck={false}
-      autoComplete="off"
-    />
-  );
-}
-
-/** Start offset of every display row, wrapping at `columns`. Wide characters (CJK,
- *  emoji) count as two columns and surrogate pairs are never split. */
-function rowStarts(text: string, columns: number): number[] {
-  const starts = [0];
-  let used = 0;
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    if (c === 10) {
-      starts.push(i + 1);
-      used = 0;
-      continue;
-    }
-    if (c >= 0xdc00 && c <= 0xdfff) continue; // second half of a pair, already counted
-    const width = c === 9 || c >= 0x1100 ? 2 : 1;
-    if (used + width > columns) {
-      starts.push(i);
-      used = 0;
-    }
-    used += width;
-  }
-  return starts;
-}
-
-/** Preview of a very large text that only renders the rows in view. It cannot be
- *  edited in place; pasting replaces the whole text. */
-function LargeText({ value, onChange, label }: Omit<Props, "placeholder">) {
-  const box = useRef<HTMLDivElement>(null);
-  const ruler = useRef<HTMLSpanElement>(null);
-  const [view, setView] = useState({ columns: 80, height: 400 });
-  const [scrollTop, setScrollTop] = useState(0);
-  const [allSelected, setAllSelected] = useState(false);
-
-  useLayoutEffect(() => {
-    const el = box.current!;
-    const measure = () => {
-      const charWidth = ruler.current!.getBoundingClientRect().width / 100;
-      // One spare column, as fallback glyphs can be slightly wider than counted.
-      const columns = Math.max(10, Math.floor((el.clientWidth - 2 * PADDING) / charWidth) - 1);
-      const height = el.clientHeight;
-      setView((v) => (v.columns === columns && v.height === height ? v : { columns, height }));
+  useEffect(() => {
+    const editor = new EditorView({
+      parent: host.current!,
+      state: EditorState.create({
+        extensions: [
+          history(),
+          search({ top: true }),
+          keymap.of([...searchKeymap, ...historyKeymap, ...foldKeymap, ...defaultKeymap]),
+          wrapping.of(EditorView.lineWrapping),
+          wrapUnlessLong,
+          EditorView.contentAttributes.of({ "aria-label": label }),
+          placeholderText(placeholder),
+          phrases,
+          language === "json"
+            ? [lineNumbers(), foldGutter(), json(), bracketMatching(), syntaxHighlighting(classHighlighter)]
+            : [],
+          EditorView.updateListener.of((update) => {
+            if (!update.docChanged || update.transactions.some((t) => t.annotation(fromProps))) return;
+            current.current = update.state.doc.toString();
+            report.current(current.current);
+          }),
+        ],
+      }),
+    });
+    view.current = editor;
+    current.current = "";
+    return () => {
+      editor.destroy();
+      view.current = null;
     };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+  }, [language, label, placeholder]);
 
-  useLayoutEffect(() => {
-    box.current!.scrollTop = 0;
-    setScrollTop(0);
-    setAllSelected(false);
-  }, [value]);
+  useEffect(() => {
+    const editor = view.current;
+    if (!editor || value === current.current) return;
+    current.current = value;
+    editor.dispatch({
+      changes: { from: 0, to: editor.state.doc.length, insert: value },
+      selection: { anchor: 0 },
+      scrollIntoView: true,
+      annotations: fromProps.of(true),
+    });
+  }, [value, language, label, placeholder]);
 
-  const starts = useMemo(() => rowStarts(value, view.columns), [value, view.columns]);
-  const first = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
-  const last = Math.min(starts.length, Math.ceil((scrollTop + view.height) / ROW_HEIGHT) + OVERSCAN);
-
-  const rows = [];
-  for (let i = first; i < last; i++) {
-    const text = value.slice(starts[i], starts[i + 1] ?? value.length).replace(/\r?\n$/, "");
-    rows.push(
-      <div key={i} className="toolbox-large-row" data-start={starts[i]} style={{ top: PADDING + i * ROW_HEIGHT }}>
-        {text}
-      </div>,
-    );
-  }
-
-  // Copies from the text itself, so wrapped rows do not gain line breaks.
-  const copy = (e: ClipboardEvent<HTMLDivElement>) => {
-    let text = value;
-    if (!allSelected) {
-      const selection = window.getSelection();
-      if (!selection || selection.isCollapsed) return;
-      const range = selection.getRangeAt(0);
-      const offset = (node: Node, at: number) => {
-        const el = node instanceof Element ? node : node.parentElement;
-        const row = el?.closest<HTMLElement>("[data-start]");
-        return row ? Number(row.dataset.start) + (node instanceof Element && at > 0 ? row.textContent!.length : at) : null;
-      };
-      const from = offset(range.startContainer, range.startOffset);
-      const to = offset(range.endContainer, range.endOffset);
-      if (from === null || to === null) return;
-      text = value.slice(from, to);
-    }
-    e.preventDefault();
-    e.clipboardData.setData("text/plain", text);
-  };
-
-  const keyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
-      e.preventDefault();
-      // The copy event needs a selection to fire; the rows in view stand in for all.
-      window.getSelection()?.selectAllChildren(e.currentTarget);
-      setAllSelected(true);
-    } else if (allSelected && onChange && (e.key === "Backspace" || e.key === "Delete")) {
-      e.preventDefault();
-      onChange("");
-    }
-  };
-
-  return (
-    <div className={`toolbox-large ${onChange ? "" : "readonly"} ${allSelected ? "all-selected" : ""}`}>
-      <div
-        ref={box}
-        className="toolbox-large-view"
-        role="textbox"
-        aria-multiline="true"
-        aria-readonly="true"
-        aria-label={label}
-        tabIndex={0}
-        onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
-        onMouseDown={() => setAllSelected(false)}
-        onKeyDown={keyDown}
-        onCopy={copy}
-        onPaste={(e) => {
-          const text = e.clipboardData.getData("text/plain");
-          if (!onChange || !text) return;
-          e.preventDefault();
-          onChange(text);
-        }}
-      >
-        <span ref={ruler} className="toolbox-large-ruler" aria-hidden="true">
-          {"0".repeat(100)}
-        </span>
-        <div style={{ height: starts.length * ROW_HEIGHT + 2 * PADDING }}>{rows}</div>
-      </div>
-      <div className="toolbox-large-note">
-        内容较大（{value.length.toLocaleString()} 字符），只读预览{onChange ? "，重新粘贴可替换" : ""}
-      </div>
-    </div>
-  );
+  return <div ref={host} className="toolbox-text" />;
 }

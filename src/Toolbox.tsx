@@ -65,7 +65,8 @@ function ToolboxPanel({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      // Escape that closed an editor's search panel must not close the window too.
+      if (e.key === "Escape" && !e.defaultPrevented) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -203,6 +204,11 @@ function AesTool({
         setOutput("");
         setError(keyError ?? "请输入密钥");
         return;
+      }
+      // Large text takes a moment to encrypt, so wait for a pause in typing.
+      if (text.length > 100_000) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        if (id !== seq.current) return;
       }
       try {
         const value = role === "plaintext" ? await encrypt(key, text) : await decrypt(key, text);
@@ -564,6 +570,7 @@ function JsonTool() {
             }}
             placeholder='粘贴 JSON，例如 {"name":"绿狐","items":[1,2,3]}'
             label="输入 JSON"
+            language="json"
           />
         </div>
         <div className="toolbox-side">
@@ -575,8 +582,13 @@ function JsonTool() {
           </div>
           <ToolText
             value={output}
+            onChange={(value) => {
+              setOutput(value);
+              setMessage(null);
+            }}
             placeholder="点「格式化」或「压缩」后，结果显示在这里"
             label="JSON 结果"
+            language="json"
           />
         </div>
       </div>
