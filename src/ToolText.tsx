@@ -144,8 +144,9 @@ export function ToolText({
           EditorView.contentAttributes.of({ "aria-label": label }),
           placeholderText(placeholder),
           phrases,
+          lineNumbers(),
           language === "json"
-            ? [lineNumbers(), foldGutter(), json(), bracketMatching(), syntaxHighlighting(classHighlighter)]
+            ? [foldGutter(), json(), bracketMatching(), syntaxHighlighting(classHighlighter)]
             : [],
           EditorView.updateListener.of((update) => {
             if (!update.docChanged || update.transactions.some((t) => t.annotation(fromProps))) return;

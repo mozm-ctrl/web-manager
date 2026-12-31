@@ -468,6 +468,7 @@ function AesTool({
             onChange={editLeft}
             placeholder={leftIsPlain ? "在这里输入或粘贴明文…" : "在这里输入或粘贴 ENC(...) 密文…"}
             label={leftIsPlain ? "明文" : "密文"}
+            language={leftIsPlain ? "json" : undefined}
           />
         </div>
         <button type="button" className="toolbox-swap" title="互换左右（切换加密 / 解密方向）" aria-label="互换左右方向" onClick={swap}>
@@ -485,6 +486,7 @@ function AesTool({
             onChange={editRight}
             placeholder={leftIsPlain ? "密文会显示在这里，也可以在这里粘贴 ENC(...) 密文来解密…" : "明文会显示在这里，也可以在这里输入明文来加密…"}
             label={leftIsPlain ? "密文" : "明文"}
+            language={leftIsPlain ? undefined : "json"}
           />
         </div>
       </div>

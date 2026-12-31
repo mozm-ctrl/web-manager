@@ -917,7 +917,7 @@ button.toolbox-button:hover {
 .toolbox input:focus,
 .toolbox select:focus,
 .toolbox-text:focus-within {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--border);
   outline-offset: -2px;
 }
 
