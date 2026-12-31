@@ -1,5 +1,5 @@
 diff --git a/dist/index.js b/dist/index.js
-index 8c6b13d6abeed56d3ce0e350211decc150ff167d..ea7d37a367b23fb7fc8cd76b1a88fbf751896c16 100644
+index 8c6b13d6abeed56d3ce0e350211decc150ff167d..a4efe2b8d3572f10d31ffc5fa270c2d0f384c25e 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -726,7 +726,9 @@ function restoreScrollStack(stack, vert = true) {
@@ -13,8 +13,25 @@ index 8c6b13d6abeed56d3ce0e350211decc150ff167d..ea7d37a367b23fb7fc8cd76b1a88fbf7
      preventScrollSupported = false;
  // Feature-detects support for .focus({preventScroll: true}), and uses
  // a fallback kludge when not supported.
-@@ -6736,13 +6738,21 @@ class ViewState {
-                 if (to < line.to && mayMeasure && wrapping &&
+@@ -6728,21 +6730,37 @@ class ViewState {
+                     return;
+                 }
+             }
++            // Patched: where the rendered text before this gap starts.
++            let last = gaps.length ? gaps[gaps.length - 1].to : -1, textFrom = last > line.from ? last : line.from;
+             let gap = find(current, gap => gap.from >= line.from && gap.to <= line.to &&
+                 Math.abs(gap.from - from) < halfMargin && Math.abs(gap.to - to) < halfMargin &&
+                 !avoid.some(pos => gap.from < pos && gap.to > pos));
+             if (!gap) {
++                // Patched: keep the end of an existing gap, so that moving the cursor
++                // doesn't change how the visible text after it wraps.
++                let near = wrapping && to < line.to && find(current, gap => gap.from >= line.from && gap.to < line.to &&
++                    gap.to > from && Math.abs(gap.to - to) < halfMargin && !avoid.some(pos => from < pos && gap.to > pos));
++                if (near)
++                    to = near.to;
+                 // When scrolling down, snap gap ends to line starts to avoid shifts in wrapping
+-                if (to < line.to && mayMeasure && wrapping &&
++                else if (to < line.to && mayMeasure && wrapping &&
                      mayMeasure.visibleRanges.some(r => r.from <= to && r.to >= to)) {
                      let lineStart = mayMeasure.moveToLineBoundary(EditorSelection.cursor(to), false, true).head;
 -                    if (lineStart > from)
@@ -23,20 +40,21 @@ index 8c6b13d6abeed56d3ce0e350211decc150ff167d..ea7d37a367b23fb7fc8cd76b1a88fbf7
 +                    if (lineStart > from && to - lineStart < 2000)
                          to = lineStart;
                  }
-                 let size = this.gapSize(line, from, to, structure, current);
+-                let size = this.gapSize(line, from, to, structure, current);
++                let size = this.gapSize(line, from, to, structure, textFrom);
                  let displaySize = wrapping || size < 2000000 /* VP.MaxHorizGap */ ? size : 2000000 /* VP.MaxHorizGap */;
                  gap = new LineGap(from, to, size, displaySize);
              }
 +            else if (wrapping) {
 +                // Patched: a kept gap may have an outdated size.
-+                let size = this.gapSize(line, gap.from, gap.to, structure, current);
++                let size = this.gapSize(line, gap.from, gap.to, structure, textFrom);
 +                if (Math.abs(size - gap.size) > 1)
 +                    gap = new LineGap(gap.from, gap.to, size, size);
 +            }
              gaps.push(gap);
          };
          let checkLine = (line) => {
-@@ -6756,15 +6766,17 @@ class ViewState {
+@@ -6756,15 +6774,17 @@ class ViewState {
              if (wrapping) {
                  let marginHeight = (margin / this.heightOracle.lineLength) * this.heightOracle.lineHeight;
                  let top, bot;
@@ -57,25 +75,12 @@ index 8c6b13d6abeed56d3ce0e350211decc150ff167d..ea7d37a367b23fb7fc8cd76b1a88fbf7
                  }
                  viewFrom = findPosition(structure, top);
                  viewTo = findPosition(structure, bot);
-@@ -6807,20 +6819,24 @@ class ViewState {
+@@ -6807,20 +6827,34 @@ class ViewState {
          }
          return gaps;
      }
-+    // Patched: height of a wrapped line, from the number of columns that fit. The
-+    // original derived gap sizes from the text rendered last, while positions came
-+    // from the line's height. For lines of millions of characters the two drifted
-+    // apart by more than the rendered margin, which left the screen blank.
-+    wrappedHeight(structure) {
-+        let line = this.view.contentDOM.querySelector(".cm-line"), padding = 0;
-+        if (line) {
-+            let style = window.getComputedStyle(line);
-+            padding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
-+        }
-+        let columns = Math.max(5, Math.floor((this.contentDOMWidth / this.scaleX - padding) / this.heightOracle.charWidth + .01));
-+        return Math.ceil(structure.total / columns) * this.heightOracle.lineHeight;
-+    }
-     gapSize(line, from, to, structure, current) {
-         let fraction = findFraction(structure, to) - findFraction(structure, from);
+-    gapSize(line, from, to, structure, current) {
+-        let fraction = findFraction(structure, to) - findFraction(structure, from);
 -        if (this.heightOracle.lineWrapping) {
 -            let { height, length } = line;
 -            for (let gap of current)
@@ -88,9 +93,34 @@ index 8c6b13d6abeed56d3ce0e350211decc150ff167d..ea7d37a367b23fb7fc8cd76b1a88fbf7
 -        else {
 -            return structure.total * this.heightOracle.charWidth * fraction;
 -        }
-+        if (this.heightOracle.lineWrapping)
-+            return this.wrappedHeight(structure) * fraction;
-+        return structure.total * this.heightOracle.charWidth * fraction;
++    // Patched: height of a wrapped line, from the number of columns that fit. The
++    // original derived gap sizes from the text rendered last, while positions came
++    // from the line's height. For lines of millions of characters the two drifted
++    // apart by more than the rendered margin, which left the screen blank.
++    wrappedHeight(structure) {
++        return Math.ceil(structure.total / this.wrapColumns()) * this.heightOracle.lineHeight;
++    }
++    wrapColumns() {
++        let line = this.view.contentDOM.querySelector(".cm-line"), padding = 0;
++        if (line) {
++            let style = window.getComputedStyle(line);
++            padding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
++        }
++        return Math.max(5, Math.floor((this.contentDOMWidth / this.scaleX - padding) / this.heightOracle.charWidth + .01));
++    }
++    // Patched: gaps are blocks, so the text between two gaps (around the cursor) fills
++    // whole rows. Count those rows, so that the text after a gap always starts at the
++    // same height, wherever the cursor is. Otherwise a click moved the visible text.
++    gapSize(line, from, to, structure, textFrom) {
++        if (!this.heightOracle.lineWrapping)
++            return structure.total * this.heightOracle.charWidth * (findFraction(structure, to) - findFraction(structure, from));
++        let columns = this.wrapColumns(), offset = pos => findFraction(structure, pos) * structure.total;
++        let rowAt = pos => pos >= line.to ? Math.ceil(structure.total / columns) : Math.round(offset(pos) / columns);
++        let width = offset(from) - offset(textFrom);
++        if (from - textFrom < 1000)
++            width += (this.state.sliceDoc(textFrom, from).match(/[\u1100-\u11ff\u2e80-\ud7ff\uf900-\ufaff\uff00-\uff60]/g) || []).length;
++        let rows = rowAt(to) - rowAt(textFrom) - Math.ceil(width / columns - .001);
++        return Math.max(1, rows) * this.heightOracle.lineHeight;
      }
      updateLineGaps(gaps) {
          if (!LineGap.same(gaps, this.lineGaps)) {
