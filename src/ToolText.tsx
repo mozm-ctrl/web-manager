@@ -126,6 +126,8 @@ export function ToolText({
   const view = useRef<EditorView | null>(null);
   // Text the editor currently holds, as last reported or received.
   const current = useRef("");
+  // Edits reported to the parent that have not come back as `value` yet.
+  const reported = useRef<string[]>([]);
   const report = useRef(onChange);
   report.current = onChange;
 
@@ -148,6 +150,7 @@ export function ToolText({
           EditorView.updateListener.of((update) => {
             if (!update.docChanged || update.transactions.some((t) => t.annotation(fromProps))) return;
             current.current = update.state.doc.toString();
+            reported.current.push(current.current);
             report.current(current.current);
           }),
         ],
@@ -155,6 +158,7 @@ export function ToolText({
     });
     view.current = editor;
     current.current = "";
+    reported.current = [];
     return () => {
       editor.destroy();
       view.current = null;
@@ -163,7 +167,16 @@ export function ToolText({
 
   useEffect(() => {
     const editor = view.current;
-    if (!editor || value === current.current) return;
+    if (!editor) return;
+    // While typing fast, `value` can lag behind the editor. Writing such an older
+    // text back would drop the newest keystrokes and jump to the top.
+    const echo = reported.current.lastIndexOf(value);
+    if (echo >= 0) {
+      reported.current.splice(0, echo + 1);
+      return;
+    }
+    reported.current = [];
+    if (value === current.current) return;
     current.current = value;
     editor.dispatch({
       changes: { from: 0, to: editor.state.doc.length, insert: value },
