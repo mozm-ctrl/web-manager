@@ -146,7 +146,7 @@ pnpm tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --no-bundle
 | `src/keyStore.ts` | 工具箱密钥库（存在 app 本地存储里，不经过钥匙串） |
 | `src/App.tsx`、`src/App.css` | 界面 |
 | `src/Toolbox.tsx` | 工具箱界面（ENC 加解密、JSON 格式化、密钥库；在独立窗口中打开，可调整大小、拖到 app 外面） |
-| `src/ToolText.tsx` | 工具箱的文本框（CodeMirror 编辑器，几 MB 的内容也能编辑；单行超过 2 万字符时不自动换行，避免卡死） |
+| `src/ToolText.tsx` | 工具箱的文本框（CodeMirror 编辑器，几 MB 的内容也能编辑；超长行滚出视野后只保留光标附近的文字，避免卡死） |
 | `src/crypto.ts` | AES-256-GCM 加解密（与 `r2-body-crypto` 的 `main.go` 兼容） |
 | `src/api.ts` | 界面调用后端的接口 |
 | `scripts/release-mac.sh` | 本机打包发布（含自动更新文件） |

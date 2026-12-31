@@ -3,38 +3,85 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { json } from "@codemirror/lang-json";
 import { bracketMatching, foldGutter, foldKeymap, syntaxHighlighting } from "@codemirror/language";
 import { search, searchKeymap } from "@codemirror/search";
-import { Annotation, Compartment, EditorState, type Transaction } from "@codemirror/state";
-import { EditorView, keymap, lineNumbers, placeholder as placeholderText } from "@codemirror/view";
+import { Annotation, EditorState, type Range } from "@codemirror/state";
+import {
+  Decoration,
+  type DecorationSet,
+  EditorView,
+  keymap,
+  lineNumbers,
+  placeholder as placeholderText,
+  ViewPlugin,
+  type ViewUpdate,
+  WidgetType,
+} from "@codemirror/view";
 import { classHighlighter } from "@lezer/highlight";
 
 /** Marks a change that came from the `value` prop rather than from the user. */
 const fromProps = Annotation.define<boolean>();
 
-/** From this line length on, CodeMirror leaves out parts of a wrapped line, and with the
- *  cursor inside such a line, scrolling away from it hangs WebKit. */
+/** Lines from this length on are cut down while they are out of view. */
 const LONG_LINE = 20_000;
-const wrapping = new Compartment();
-const noWrap: [] = [];
 
-/** Wraps lines, except while the text has a very long one (then it scrolls sideways).
- *  Part of the same transaction, so a long line is never laid out wrapped. */
-const wrapUnlessLong = EditorState.transactionExtender.of((tr: Transaction) => {
-  if (!tr.docChanged) return null;
-  let long = false;
-  let replacedAll = false;
-  tr.changes.iterChangedRanges((fromA, toA, fromB, toB) => {
-    if (fromA === 0 && toA === tr.startState.doc.length) replacedAll = true;
-    for (let pos = fromB; !long && pos <= toB; ) {
-      const line = tr.newDoc.lineAt(pos);
-      long = line.length >= LONG_LINE;
-      pos = line.to + 1;
+/** Stands in for hidden text, taking up the height that text had. */
+class HiddenText extends WidgetType {
+  constructor(readonly height: number) {
+    super();
+  }
+  eq(other: HiddenText) {
+    return other.height === this.height;
+  }
+  toDOM() {
+    const element = document.createElement("div");
+    element.style.height = `${this.height}px`;
+    return element;
+  }
+  get estimatedHeight() {
+    return this.height;
+  }
+}
+
+/** CodeMirror keeps the cursor's line rendered after it is scrolled out of view, and
+ *  then renders it in full. For a line of several million characters that hangs
+ *  WebKit, so all of it but the text right at the cursor is hidden until it is back. */
+function hideLongLinesOutOfView(view: EditorView): DecorationSet {
+  const { doc, selection } = view.state;
+  const { from: viewFrom, to: viewTo } = view.viewport;
+  const { from, to, empty } = selection.main;
+  const ends = (empty ? [from] : [from, to]).filter((pos) => pos < viewFrom || pos > viewTo);
+  const hidden: Range<Decoration>[] = [];
+  for (const start of new Set(ends.map((pos) => doc.lineAt(pos).from))) {
+    const line = doc.lineAt(start);
+    if (line.length < LONG_LINE) continue;
+    const gaps: [number, number][] = [];
+    let at = line.from;
+    for (const pos of ends.filter((p) => p >= line.from && p <= line.to)) {
+      if (pos - 10 > at) gaps.push([at, pos - 10]);
+      at = Math.max(at, pos + 10);
     }
-  });
-  const wrapped = wrapping.get(tr.startState) !== noWrap;
-  if (long && wrapped) return { effects: wrapping.reconfigure(noWrap) };
-  if (!long && replacedAll && !wrapped) return { effects: wrapping.reconfigure(EditorView.lineWrapping) };
-  return null;
-});
+    if (at < line.to) gaps.push([at, line.to]);
+    const total = gaps.reduce((sum, [a, b]) => sum + b - a, 0);
+    const height = Math.max(0, view.lineBlockAt(line.from).height - ends.length * view.defaultLineHeight);
+    for (const [a, b] of gaps) {
+      const widget = new HiddenText(Math.round((height * (b - a)) / total));
+      hidden.push(Decoration.replace({ widget }).range(a, b));
+    }
+  }
+  return Decoration.set(hidden, true);
+}
+
+const longLinesOutOfView = ViewPlugin.define(
+  (view) => ({
+    decorations: hideLongLinesOutOfView(view),
+    update(update: ViewUpdate) {
+      if (update.docChanged || update.selectionSet || update.viewportChanged) {
+        this.decorations = hideLongLinesOutOfView(update.view);
+      }
+    },
+  }),
+  { decorations: (plugin) => plugin.decorations },
+);
+
 const phrases = EditorState.phrases.of({
   Find: "查找",
   Replace: "替换为",
@@ -90,8 +137,8 @@ export function ToolText({
           history(),
           search({ top: true }),
           keymap.of([...searchKeymap, ...historyKeymap, ...foldKeymap, ...defaultKeymap]),
-          wrapping.of(EditorView.lineWrapping),
-          wrapUnlessLong,
+          EditorView.lineWrapping,
+          longLinesOutOfView,
           EditorView.contentAttributes.of({ "aria-label": label }),
           placeholderText(placeholder),
           phrases,
